@@ -18,6 +18,7 @@ describe('AssociadoService.changePassword — auditoria', () => {
     userPasswordChangeLog: { create: jest.Mock };
   };
   let service: AssociadoService;
+  let sessoes: { aposTrocaDeSenha: jest.Mock };
 
   beforeEach(() => {
     prisma = {
@@ -27,11 +28,15 @@ describe('AssociadoService.changePassword — auditoria', () => {
       },
       userPasswordChangeLog: { create: jest.fn().mockResolvedValue({}) },
     };
+    sessoes = {
+      aposTrocaDeSenha: jest.fn().mockResolvedValue({ encerradas: 0 }),
+    };
     service = new AssociadoService(
       prisma as never,
       {} as never,
       {} as never,
       {} as never,
+      sessoes as never,
     );
   });
 
@@ -109,5 +114,55 @@ describe('AssociadoService.changePassword — auditoria', () => {
     ).rejects.toBeInstanceOf(NotFoundException);
     expect(prisma.userPasswordChangeLog.create).not.toHaveBeenCalled();
     expect(prisma.user.update).not.toHaveBeenCalled();
+  });
+
+  describe('revogação dos logins na troca de senha', () => {
+    it('derruba as sessões ANTES de gravar a senha, com o ator e a sessão atual', async () => {
+      await service.changePassword(10, 'novaSenha', {
+        userId: 10,
+        sessaoId: 'sessao-atual',
+        ipAddress: '200.1.1.1',
+        userAgent: 'okhttp/4.12.0',
+      });
+
+      expect(sessoes.aposTrocaDeSenha).toHaveBeenCalledWith(
+        10,
+        expect.objectContaining({ userId: 10, sessaoId: 'sessao-atual' }),
+        { ip: '200.1.1.1', userAgent: 'okhttp/4.12.0' },
+      );
+      expect(sessoes.aposTrocaDeSenha.mock.invocationCallOrder[0]).toBeLessThan(
+        prisma.user.update.mock.invocationCallOrder[0],
+      );
+    });
+
+    it('falha ao revogar: a senha NÃO muda e o erro chega ao chamador', async () => {
+      sessoes.aposTrocaDeSenha.mockRejectedValue(new Error('banco fora'));
+
+      await expect(
+        service.changePassword(10, 'novaSenha', { userId: 10 }),
+      ).rejects.toThrow('banco fora');
+      expect(prisma.user.update).not.toHaveBeenCalled();
+      expect(prisma.userPasswordChangeLog.create).not.toHaveBeenCalled();
+    });
+
+    it('senha inválida ou usuário inexistente: nenhuma sessão é derrubada', async () => {
+      await expect(
+        service.changePassword(10, '123', { userId: 10 }),
+      ).rejects.toBeInstanceOf(BadRequestException);
+      prisma.user.findUnique.mockResolvedValue(null);
+      await expect(
+        service.changePassword(99, 'novaSenha', { userId: 99 }),
+      ).rejects.toBeInstanceOf(NotFoundException);
+      expect(sessoes.aposTrocaDeSenha).not.toHaveBeenCalled();
+    });
+
+    it('a resposta continua a mesma (contrato do app e do painel)', async () => {
+      await expect(
+        service.changePassword(10, 'novaSenha', { userId: 10 }),
+      ).resolves.toEqual({
+        message: 'Senha alterada com sucesso',
+        primeiroLogin: false,
+      });
+    });
   });
 });

@@ -14,6 +14,16 @@ import { PrismaService } from 'src/database/prisma.service';
 import { Prisma } from '@prisma/client';
 import { MailService } from 'src/infra/mail/mail.service';
 import { randomInt } from 'crypto';
+import type {
+  ContextoDeAcesso,
+  OrigemDoLogin,
+} from 'src/auth/domain/sessao-login';
+import { AbrirSessaoService } from 'src/auth/services/sessoes/abrir-sessao.service';
+
+/** De onde veio o login (rastreabilidade): origem, rede e dispositivo. */
+export interface ContextoDoLogin extends ContextoDeAcesso {
+  origem?: OrigemDoLogin;
+}
 
 const LETRAS_MAIUSCULAS = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
 const LETRAS_MINUSCULAS = 'abcdefghijkmnopqrstuvwxyz';
@@ -46,6 +56,7 @@ export class AuthService {
     private prisma: PrismaService,
     private jwtService: JwtService,
     private mailService: MailService,
+    private abrirSessao: AbrirSessaoService,
   ) {}
 
   async getUserWithPlate(userId: number) {
@@ -76,7 +87,12 @@ export class AuthService {
     return null;
   }
 
-  async login(user: { cpf: string; id: number }) {
+  /**
+   * Emite o token do app. Todo login abre uma sessão rastreável (IP,
+   * dispositivo, última atividade) cujo id vai no token como `sid`; o
+   * `contexto` é opcional e só enriquece o registro.
+   */
+  async login(user: { cpf: string; id: number }, contexto?: ContextoDoLogin) {
     // Sempre aguarde a Promise:
     const dbUser = await this.prisma.user.findUnique({
       where: { cpf: user.cpf },
@@ -100,12 +116,20 @@ export class AuthService {
       );
     }
 
+    const sid = await this.abrirSessao.abrir({
+      userId: dbUser.id,
+      baseOrigin: dbUser.baseOrigin,
+      origem: contexto?.origem ?? 'LOGIN',
+      contexto,
+    });
+
     const payload = {
       sub: dbUser.id,
       cpf: dbUser.cpf,
       username: dbUser.name,
       role: dbUser.role,
       baseOrigin: dbUser.baseOrigin,
+      sid,
     };
 
     return {

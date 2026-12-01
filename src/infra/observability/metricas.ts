@@ -119,6 +119,24 @@ export const metricas = {
     registers: [registroDeMetricas],
   }),
 
+  loginApp: new Counter({
+    name: 'auth_login_total',
+    help: 'Logins do app (origem: login|primeiro_acesso; resultado: sucesso|senha_invalida|conta_inexistente)',
+    labelNames: ['origem', 'resultado'] as const,
+    registers: [registroDeMetricas],
+  }),
+  sessaoVerificacao: new Counter({
+    name: 'auth_sessao_verificacao_total',
+    help: 'Verificação da sessão do token por requisição (resultado: ativa|encerrada|inexistente|indisponivel)',
+    labelNames: ['resultado'] as const,
+    registers: [registroDeMetricas],
+  }),
+  sessaoAtividadeFalha: new Counter({
+    name: 'auth_sessao_atividade_falha_total',
+    help: 'Falhas ao registrar a última atividade da sessão (a requisição segue)',
+    registers: [registroDeMetricas],
+  }),
+
   sgaAuthFalhas: new Counter({
     name: 'sga_auth_falhas_total',
     help: 'Falhas de autenticação no SGA (Hinova)',

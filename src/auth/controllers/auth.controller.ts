@@ -16,24 +16,34 @@ import { LoginDto } from 'src/auth/dto/login.dto';
 import { MailService } from 'src/infra/mail/mail.service';
 import { AdminTokenGuard } from 'src/infra/guards/admin-token.guard';
 import { LimiteDeTaxa } from 'src/infra/rate-limit/limite-de-taxa.decorator';
+import { origemDaRequisicao } from 'src/infra/auth/contexto-de-acesso';
+import type { RequisicaoComOrigem } from 'src/infra/auth/contexto-de-acesso';
+import { RegistrarFalhaDeLoginService } from 'src/auth/services/sessoes/registrar-falha-de-login.service';
 
 @Controller('auth')
 export class AuthController {
   constructor(
     private authService: AuthService,
     private mailService: MailService,
+    private falhaDeLogin: RegistrarFalhaDeLoginService,
   ) {}
 
   @LimiteDeTaxa('autenticacao')
   @Post('login')
-  async login(@Body() body: LoginDto) {
+  async login(@Body() body: LoginDto, @Request() req: RequisicaoComOrigem) {
+    // Rastreabilidade: IP, User-Agent e o dispositivo que o app informar.
+    const contexto = {
+      ...origemDaRequisicao(req),
+      dispositivo: body.dispositivo,
+    };
     const user = await this.authService.validateUser(body.cpf, body.password);
 
     if (!user) {
+      await this.falhaDeLogin.registrar(body.cpf, contexto);
       throw new UnauthorizedException('Credenciais inválidas');
     }
 
-    return this.authService.login(user);
+    return this.authService.login(user, { origem: 'LOGIN', ...contexto });
   }
 
   @UseGuards(JwtAuthGuard)

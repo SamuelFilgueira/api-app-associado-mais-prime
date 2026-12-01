@@ -28,6 +28,8 @@ import {
 } from 'src/infra/auth/usuario-autenticado';
 import { LimiteDeTaxa } from 'src/infra/rate-limit/limite-de-taxa.decorator';
 import { LIMITE_IMAGEM } from 'src/infra/storage/limites-de-upload';
+import { origemDaRequisicao } from 'src/infra/auth/contexto-de-acesso';
+import type { RequisicaoComOrigem } from 'src/infra/auth/contexto-de-acesso';
 
 @Controller('associado')
 export class AssociadoController {
@@ -41,8 +43,15 @@ export class AssociadoController {
   @HttpCode(201)
   @LimiteDeTaxa('primeiro_acesso')
   @Post('primeiro-acesso')
-  async primeiroAcesso(@Body() data: PrimeiroAcessoDto) {
-    return this.associadoService.primeiroAcesso(data.cpf);
+  async primeiroAcesso(
+    @Body() data: PrimeiroAcessoDto,
+    @Request() req: RequisicaoComOrigem,
+  ) {
+    // Rastreabilidade: o login automático do primeiro acesso abre sessão.
+    return this.associadoService.primeiroAcesso(data.cpf, {
+      ...origemDaRequisicao(req),
+      dispositivo: data.dispositivo,
+    });
   }
 
   /**
@@ -151,6 +160,7 @@ export class AssociadoController {
       userId: req.user?.userId,
       email: req.user?.email,
       adminRole: req.user?.adminRole,
+      sessaoId: req.user?.sessaoId,
       ipAddress: extrairIpCliente(req),
       userAgent: extrairUserAgent(req),
     };

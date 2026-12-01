@@ -5,6 +5,7 @@ import request from 'supertest';
 import type { App } from 'supertest/types';
 import { JwtStrategy } from 'src/auth/strategies/jwt.strategy';
 import { PrismaService } from 'src/database/prisma.service';
+import { VerificarSessaoService } from 'src/auth/services/sessoes/verificar-sessao.service';
 
 /**
  * Apoio aos specs de segurança: monta a autenticação REAL (Passport +
@@ -29,10 +30,21 @@ const PRISMA_SEM_USUARIOS = {
   user: { findUnique: () => Promise.resolve(null) },
 };
 
+/**
+ * Os tokens de `tokenDoApp` não têm sessão (`sid`), como os emitidos antes
+ * da rastreabilidade de login: o `JwtStrategy` não chega a verificar sessão.
+ * O spec que testa sessão declara o próprio `VerificarSessaoService` depois
+ * destes providers.
+ */
+const SESSOES_NAO_VERIFICADAS = {
+  verificar: () => Promise.resolve(),
+};
+
 export const AUTENTICACAO_DE_TESTE = {
   imports: [PassportModule, JwtModule.register({ secret: SEGREDO_DE_TESTE })],
   providers: [
     { provide: PrismaService, useValue: PRISMA_SEM_USUARIOS },
+    { provide: VerificarSessaoService, useValue: SESSOES_NAO_VERIFICADAS },
     JwtStrategy,
   ],
 };
@@ -45,6 +57,8 @@ export function tokenDoApp(usuario: {
   cpf: string;
   role?: 'USER' | 'ADMIN';
   baseOrigin?: string;
+  /** Sessão de login (`sid`); sem ela, o token é como os antigos. */
+  sessaoId?: string;
 }): string {
   return assinador.sign(
     {
@@ -53,6 +67,7 @@ export function tokenDoApp(usuario: {
       username: 'Associado de Teste',
       role: usuario.role ?? 'USER',
       baseOrigin: usuario.baseOrigin ?? 'MAIS_PRIME',
+      ...(usuario.sessaoId ? { sid: usuario.sessaoId } : {}),
     },
     { audience: 'mobile-app' },
   );

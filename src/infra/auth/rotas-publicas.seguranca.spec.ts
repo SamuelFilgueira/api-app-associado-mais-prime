@@ -82,6 +82,18 @@ describe('Inventário de rotas — toda rota tem guard ou é pública de propós
     ['GET /rastreamento/ignicao-status', 'JwtAuthGuard'],
     ['GET /sga/associado', 'SomenteAssociadoGuard'],
     ['GET /admin/filas', 'AdminPanelRoleGuard'],
+    ['GET /auth/sessoes', 'SomenteAssociadoGuard'],
+    ['GET /auth/acessos', 'SomenteAssociadoGuard'],
+    ['POST /auth/logout', 'JwtAuthGuard'],
+    ['DELETE /auth/sessoes/:id', 'SomenteAssociadoGuard'],
+    ['POST /auth/sessoes/encerrar-outras', 'SomenteAssociadoGuard'],
+    ['GET /admin/associados/:userId/sessoes', 'AdminPanelRoleGuard'],
+    ['GET /admin/associados/:userId/acessos', 'AdminPanelRoleGuard'],
+    ['DELETE /admin/associados/:userId/sessoes/:id', 'AdminPanelRoleGuard'],
+    [
+      'POST /admin/associados/:userId/sessoes/encerrar-todas',
+      'AdminPanelRoleGuard',
+    ],
   ])('%s exige %s', (rota, guard) => {
     const encontrada = rotas.find((r) => r.rota === rota);
 

@@ -1,6 +1,7 @@
 import { IsString } from 'class-validator';
+import { DispositivoNoLogin } from 'src/auth/dto/dispositivo.dto';
 
-export class LoginDto {
+export class LoginDto extends DispositivoNoLogin {
   @IsString()
   cpf: string;
 

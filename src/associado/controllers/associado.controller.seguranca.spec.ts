@@ -253,6 +253,10 @@ describe('AssociadoController (segurança)', () => {
       .post('/associado/primeiro-acesso')
       .send({ cpf: DONO.cpf })
       .expect(201);
-    expect(service.primeiroAcesso).toHaveBeenCalledWith(DONO.cpf);
+    // O segundo argumento é só o contexto de rastreabilidade (IP, aparelho).
+    expect(service.primeiroAcesso).toHaveBeenCalledWith(
+      DONO.cpf,
+      expect.objectContaining({ ip: expect.any(String) }),
+    );
   });
 });

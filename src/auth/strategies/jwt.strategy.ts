@@ -5,6 +5,11 @@ import { BaseOrigin, isTenantBase } from 'src/config/tenant.config';
 import { ExtractJwt, Strategy } from 'passport-jwt';
 import { PrismaService } from 'src/database/prisma.service';
 import { metricas } from 'src/infra/observability/metricas';
+import { VerificarSessaoService } from 'src/auth/services/sessoes/verificar-sessao.service';
+import {
+  RequisicaoComOrigem,
+  origemDaRequisicao,
+} from 'src/infra/auth/contexto-de-acesso';
 
 interface PayloadDoToken {
   sub: number | string;
@@ -14,19 +19,42 @@ interface PayloadDoToken {
   role?: string;
   baseOrigin?: unknown;
   adminRole?: string;
+  /** Sessão de login do app (rastreabilidade). Ausente em token antigo. */
+  sid?: unknown;
 }
 
 @Injectable()
 export class JwtStrategy extends PassportStrategy(Strategy) {
-  constructor(private readonly prisma: PrismaService) {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly sessoes: VerificarSessaoService,
+  ) {
     super({
       jwtFromRequest: ExtractJwt.fromAuthHeaderAsBearerToken(),
       ignoreExpiration: false,
       secretOrKey: jwtSecret(),
+      passReqToCallback: true,
     });
   }
 
-  async validate(payload: PayloadDoToken) {
+  async validate(req: RequisicaoComOrigem, payload: PayloadDoToken) {
+    const baseOrigin = await this.resolverBase(payload);
+
+    // Token do app com sessão registrada: a sessão precisa estar ativa
+    // (logout ou encerramento pelo painel derrubam o token). Token sem `sid`
+    // (emitido antes da rastreabilidade) e token do painel seguem como antes.
+    const sessaoId =
+      typeof payload.sid === 'string' && payload.sid && !payload.adminRole
+        ? payload.sid
+        : undefined;
+    if (sessaoId) {
+      await this.sessoes.verificar(sessaoId, {
+        userId: Number(payload.sub),
+        base: baseOrigin,
+        ip: origemDaRequisicao(req).ip,
+      });
+    }
+
     return {
       userId: payload.sub,
       // CPF do associado (claim gravada no login do app); ausente em tokens
@@ -35,8 +63,9 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
       email: payload.email,
       username: payload.username,
       role: payload.role,
-      baseOrigin: await this.resolverBase(payload),
+      baseOrigin,
       adminRole: payload.adminRole,
+      ...(sessaoId ? { sessaoId } : {}),
     };
   }
 

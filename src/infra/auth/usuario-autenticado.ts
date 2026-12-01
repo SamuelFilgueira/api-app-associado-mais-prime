@@ -18,6 +18,11 @@ export interface UsuarioAutenticado {
   role?: string;
   baseOrigin?: string;
   adminRole?: string;
+  /**
+   * Sessão de login do app (claim `sid`). Só existe em token do app emitido
+   * depois da rastreabilidade de login; token antigo e do painel não têm.
+   */
+  sessaoId?: string;
 }
 
 const MSG_OUTRA_CONTA =

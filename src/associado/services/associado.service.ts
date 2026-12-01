@@ -10,6 +10,8 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { AuthService } from 'src/auth/services/auth.service';
+import type { ContextoDeAcesso } from 'src/auth/domain/sessao-login';
+import { EncerrarSessaoService } from 'src/auth/services/sessoes/encerrar-sessao.service';
 import { FileUploadService } from 'src/infra/storage/file-upload.service';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from 'src/database/prisma.service';
@@ -51,6 +53,7 @@ export class AssociadoService {
     private readonly authService: AuthService,
     private readonly fileUploadService: FileUploadService,
     private readonly sgaAuthService: SgaAuthService,
+    private readonly sessoes: EncerrarSessaoService,
   ) {}
 
   /**
@@ -79,6 +82,15 @@ export class AssociadoService {
     }
 
     const newPasswordHash = await bcrypt.hash(newPassword, 10);
+
+    // Rastreabilidade de login: derruba os outros aparelhos (o próprio
+    // associado mantém o atual; painel/ADMIN derrubam todos). Antes de gravar
+    // a senha: se falhar, nada muda e o erro chega ao chamador.
+    await this.sessoes.aposTrocaDeSenha(id, ator, {
+      ip: ator?.ipAddress,
+      userAgent: ator?.userAgent,
+    });
+
     await this.prisma.user.update({
       where: { id },
       data: {
@@ -161,7 +173,8 @@ export class AssociadoService {
     }
   }
 
-  async primeiroAcesso(rawCpf: string) {
+  async primeiroAcesso(rawCpf: string, contexto?: ContextoDeAcesso) {
+    const contextoDoLogin = { ...contexto, origem: 'PRIMEIRO_ACESSO' as const };
     const cpf = rawCpf?.replace(/\D/g, '');
 
     if (!cpf) {
@@ -190,10 +203,10 @@ export class AssociadoService {
         where: { id: existingUser.id },
         data: { passwordHash, updatedAt: new Date() },
       });
-      const loginResult = await this.authService.login({
-        cpf,
-        id: existingUser.id,
-      });
+      const loginResult = await this.authService.login(
+        { cpf, id: existingUser.id },
+        contextoDoLogin,
+      );
       return {
         message: 'Associado cadastrado com sucesso',
         access_token: loginResult.access_token,
@@ -289,7 +302,10 @@ export class AssociadoService {
     });
 
     // Gerar token JWT para login automático
-    const loginResult = await this.authService.login({ cpf, id: user.id });
+    const loginResult = await this.authService.login(
+      { cpf, id: user.id },
+      contextoDoLogin,
+    );
 
     return {
       message: 'Associado cadastrado com sucesso',
@@ -705,6 +721,8 @@ export interface PasswordChangeActor {
   adminRole?: string;
   ipAddress?: string;
   userAgent?: string;
+  /** Sessão de login do token (claim `sid`); ausente em token antigo. */
+  sessaoId?: string;
 }
 
 /** CPF mascarado para log (***.***.123-45). */

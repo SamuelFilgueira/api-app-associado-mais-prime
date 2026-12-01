@@ -113,6 +113,71 @@ model UserPasswordChangeLog {
   @@index([createdAt], map: "UserPasswordChangeLog_createdAt_idx")
 }
 
+/// Sessão de login do app: uma por token emitido. O `id` vai no JWT como
+/// claim `sid`. Ativa = `encerradaEm` nulo e `expiraEm` no futuro.
+/// Regra em `src/auth/domain/sessao-login.ts`; docs em
+/// `docs/RASTREABILIDADE_LOGIN.md`.
+model SessaoLogin {
+  id                 String    @id @db.VarChar(36)
+  userId             Int
+  baseOrigin         String    @db.VarChar(50)
+  /// LOGIN | PRIMEIRO_ACESSO
+  origem             String    @db.VarChar(20)
+  /// Identificador da instalação do app (informado pelo app no login).
+  dispositivoId      String?   @db.VarChar(100)
+  dispositivoNome    String?   @db.VarChar(100)
+  dispositivoModelo  String?   @db.VarChar(100)
+  fabricante         String?   @db.VarChar(60)
+  /// ANDROID | IOS | WEB | DESCONHECIDA
+  plataforma         String    @db.VarChar(20)
+  versaoSistema      String?   @db.VarChar(40)
+  versaoApp          String?   @db.VarChar(40)
+  ipCriacao          String?   @db.VarChar(45)
+  userAgent          String?   @db.VarChar(500)
+  criadaEm           DateTime  @default(now())
+  expiraEm           DateTime
+  /// Atualizada no máximo a cada ~5 min (ver `VerificarSessaoService`).
+  ultimaAtividadeEm  DateTime
+  ultimoIp           String?   @db.VarChar(45)
+  encerradaEm        DateTime?
+  /// LOGOUT | ENCERRADA_PELO_ASSOCIADO | ENCERRADA_PELO_PAINEL | SUBSTITUIDA_NO_MESMO_DISPOSITIVO |
+  /// SENHA_ALTERADA | SENHA_REDEFINIDA_POR_ADMIN
+  motivoEncerramento String?   @db.VarChar(40)
+  /// `associado:<id>` ou `painel:<id>`
+  encerradaPor       String?   @db.VarChar(60)
+
+  @@index([userId, encerradaEm, expiraEm], map: "SessaoLogin_userId_ativas_idx")
+  @@index([userId, dispositivoId], map: "SessaoLogin_userId_dispositivoId_idx")
+  @@index([criadaEm], map: "SessaoLogin_criadaEm_idx")
+}
+
+/// Histórico de acessos à conta do associado: logins (inclusive com senha
+/// errada), logout e encerramento de sessão. Uma linha por evento, com o
+/// retrato do dispositivo e da rede no momento.
+model AcessoContaLog {
+  id                Int      @id @default(autoincrement())
+  userId            Int
+  sessaoId          String?  @db.VarChar(36)
+  /// LOGIN | PRIMEIRO_ACESSO | LOGIN_FALHOU | LOGOUT | SESSAO_ENCERRADA
+  tipo              String   @db.VarChar(30)
+  /// Motivo do encerramento (mesmos valores de `SessaoLogin.motivoEncerramento`).
+  motivo            String?  @db.VarChar(40)
+  /// Quem causou o evento quando não é o próprio aparelho: `associado:<id>` ou `painel:<id>`.
+  ator              String?  @db.VarChar(60)
+  ipAddress         String?  @db.VarChar(45)
+  userAgent         String?  @db.VarChar(500)
+  dispositivoId     String?  @db.VarChar(100)
+  dispositivoModelo String?  @db.VarChar(100)
+  plataforma        String?  @db.VarChar(20)
+  versaoSistema     String?  @db.VarChar(40)
+  versaoApp         String?  @db.VarChar(40)
+  criadoEm          DateTime @default(now())
+
+  @@index([userId, criadoEm], map: "AcessoContaLog_userId_criadoEm_idx")
+  @@index([sessaoId], map: "AcessoContaLog_sessaoId_idx")
+  @@index([criadoEm], map: "AcessoContaLog_criadoEm_idx")
+}
+
 model MarketingNotificationAuditLog {
   id                         Int            @id @default(autoincrement())
   adminPanelUserId           Int

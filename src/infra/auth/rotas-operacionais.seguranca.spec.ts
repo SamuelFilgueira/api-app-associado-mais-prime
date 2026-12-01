@@ -3,6 +3,7 @@ import { getQueueToken } from '@nestjs/bullmq';
 import { Test } from '@nestjs/testing';
 import { AuthController } from 'src/auth/controllers/auth.controller';
 import { AuthService } from 'src/auth/services/auth.service';
+import { RegistrarFalhaDeLoginService } from 'src/auth/services/sessoes/registrar-falha-de-login.service';
 import { MailService } from 'src/infra/mail/mail.service';
 import { NotificationsController } from 'src/notifications/controllers/notifications.controller';
 import { NotificationsService } from 'src/notifications/services/notifications.service';
@@ -54,6 +55,7 @@ describe('Rotas operacionais (segurança)', () => {
         ...AUTENTICACAO_DE_TESTE.providers,
         { provide: AuthService, useValue: authService },
         { provide: MailService, useValue: {} },
+        { provide: RegistrarFalhaDeLoginService, useValue: {} },
         { provide: RastreamentoService, useValue: rastreamentoService },
         { provide: getQueueToken(WEBHOOK_QUEUE), useValue: fila },
         { provide: ProdutorDeFilas, useValue: produtor },

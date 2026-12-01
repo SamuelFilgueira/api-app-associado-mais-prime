@@ -8,6 +8,7 @@ import * as bcrypt from 'bcrypt';
 import { AuthService } from 'src/auth/services/auth.service';
 import { PrismaService } from 'src/database/prisma.service';
 import { MailService } from 'src/infra/mail/mail.service';
+import { AbrirSessaoService } from 'src/auth/services/sessoes/abrir-sessao.service';
 
 /**
  * Redefinição de senha: a senha só pode ser trocada no banco depois que o
@@ -38,6 +39,7 @@ describe('AuthService.resetPassword', () => {
       prisma as unknown as PrismaService,
       {} as JwtService,
       mail as unknown as MailService,
+      {} as AbrirSessaoService,
     );
     // Silencia o log de erro esperado nos cenários de falha
     jest.spyOn(service['logger'], 'error').mockImplementation(() => undefined);
