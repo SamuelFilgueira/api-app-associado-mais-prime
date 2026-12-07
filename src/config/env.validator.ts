@@ -67,7 +67,9 @@ const WARN_IF_MISSING = [
  * - ANALYTICS_JOURNEY_ENABLED / ANALYTICS_LINK_USER_ENABLED /
  *   ANALYTICS_RATE_LIMIT_ENABLED / ANALYTICS_JOURNEY_TTL_DAYS: flags do analytics
  * - BOLETO_NOTIFICACAO_*: demais knobs da rotina de boletos (defaults validados
- *   em boleto-notificacao.config.ts)
+ *   em boleto-notificacao.config.ts). BOLETO_NOTIFICACAO_REGUA_DIAS troca a
+ *   régua padrão por uma lista de dias (ex.: -10,-5,-3,0,5) e exige
+ *   BOLETO_NOTIFICACAO_MSG_<ETAPA>_TITULO/_CORPO para cada um
  * - TOKEN_BASE_SGA_<BASE>1, …2 (até 9): tokens de base alternativos do SGA para
  *   failover quando a Hinova bloqueia um deles (token-resolver / sga-auth.service)
  * - BOLETO_VERIFICACAO_MAX_DIAS / BOLETO_VERIFICACAO_INTERVALO_APOS_24H_MIN /
@@ -82,6 +84,9 @@ const WARN_IF_MISSING = [
  * - ASSOCIADO_SORTE_PAINEL_URL (link do e-mail de retirada; vazio omite o botão) /
  *   ASSOCIADO_SORTE_LEMBRETE_LOTE (pushes de lembrete por ciclo, padrão 500):
  *   opcionais, lidos em associado-sorte/config/associado-sorte.config.ts
+ * - INDICACAO_PAGINA_URL: endereço público da página do link de indicação
+ *   (config/indicacao.config.ts). Vazio: `GET /indicacao/meu-link` devolve
+ *   `link: null` e o app não oferece o compartilhamento
  * - MAIL_PASSWORD_RESET_PROVIDER: ses (default) | gmail — provedor do e-mail de
  *   redefinição de senha (mail.config.ts). Hertz usa gmail; Mais Prime, ses.
  * - APP_ROLE: papel do processo — api | worker | pdf | all (default `all`,

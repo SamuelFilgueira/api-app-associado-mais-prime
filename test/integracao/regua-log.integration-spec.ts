@@ -447,6 +447,89 @@ describeComBanco('Banco real — log e execuções da régua de boletos', () => 
     });
   });
 
+  describe('régua por dias sobre o banco real', () => {
+    const ENV_POR_DIAS = {
+      BOLETO_NOTIFICACAO_REGUA_DIAS: '-10,0',
+      BOLETO_NOTIFICACAO_MSG_DM10_TITULO: 'Dez dias antes',
+      BOLETO_NOTIFICACAO_MSG_DM10_CORPO: '{nome}, vence em {data}.',
+      BOLETO_NOTIFICACAO_MSG_D0_TITULO: 'Vence hoje',
+      BOLETO_NOTIFICACAO_MSG_D0_CORPO: '{nome}, vence hoje.',
+    };
+
+    it('etapa com nome de dia (DM10) é gravada, e a unique segue barrando a repetição por etapa', async () => {
+      const { service, expo, sgaClient } = montarRegua({
+        prisma,
+        env: ENV_POR_DIAS,
+      });
+      sgaClient.listarAbertosPorVencimento.mockResolvedValue(
+        consultaSga(boletosDaBase()),
+      );
+      const dezDiasAntes = new Date(2026, 7, 31);
+
+      // 31/08: só a DM10 tem boleto (vencimento 10/09); 10/09: só a D0.
+      const antes = await service.executarRotina({
+        dataReferencia: dezDiasAntes,
+        tenants: [BASE],
+      });
+      const repeticao = await service.executarRotina({
+        dataReferencia: dezDiasAntes,
+        tenants: [BASE],
+      });
+      const noDia = await service.executarRotina({
+        dataReferencia: DIA_10,
+        tenants: [BASE],
+      });
+
+      expect(antes.map((r) => [r.tipo, r.metricas.totalEnviados])).toEqual([
+        ['DM10', 3],
+        ['D0', 0],
+      ]);
+      expect(
+        repeticao.map((r) => [r.tipo, r.metricas.totalIdempotentes]),
+      ).toEqual([
+        ['DM10', 3],
+        ['D0', 0],
+      ]);
+      expect(noDia.map((r) => [r.tipo, r.metricas.totalEnviados])).toEqual([
+        ['DM10', 0],
+        ['D0', 3],
+      ]);
+      expect(expo.sendPushNotificationsAsync).toHaveBeenCalledTimes(2);
+
+      const gravados = await prisma.boletoNotificacaoLog.findMany({
+        where: { tenant: BASE },
+        orderBy: [{ codigoAssociado: 'asc' }, { id: 'asc' }],
+        select: { tipoMensagem: true, statusEnvio: true, mensagemTitulo: true },
+      });
+      expect(gravados).toEqual(
+        usuarios.flatMap(() => [
+          {
+            tipoMensagem: 'DM10',
+            statusEnvio: 'ENVIADO',
+            mensagemTitulo: 'Dez dias antes',
+          },
+          {
+            tipoMensagem: 'D0',
+            statusEnvio: 'ENVIADO',
+            mensagemTitulo: 'Vence hoje',
+          },
+        ]),
+      );
+      const etapasExecutadas = await prisma.boletoNotificacaoExecucao.groupBy({
+        by: ['tipoMensagem'],
+        where: { tenant: BASE },
+        _count: { _all: true },
+        orderBy: { tipoMensagem: 'asc' },
+      });
+      expect(
+        etapasExecutadas.map((e) => [e.tipoMensagem, e._count._all]),
+      ).toEqual([
+        ['D0', 3],
+        ['DM10', 3],
+      ]);
+    });
+  });
+
   describe('gauge restaurado no boot a partir do banco', () => {
     it('última execução CONCLUIDA da base; FALHA e EM_ANDAMENTO mais recentes não contam', async () => {
       const criar = (status: string, finalizadoEm: Date | null) =>

@@ -29,6 +29,7 @@ export const ALLOWED_SCREENS: ReadonlySet<string> = new Set([
   'screen_associado_sorte_premio',
   'screen_associado_sorte_loja',
   'screen_associado_sorte_loja_produto',
+  'screen_indicacao',
 ]);
 
 export const ALLOWED_ACTIONS: ReadonlySet<string> = new Set([
@@ -75,6 +76,8 @@ export const ALLOWED_ACTIONS: ReadonlySet<string> = new Set([
   'sorte_loja_comprar_success',
   'sorte_loja_comprar_error',
   'sorte_convite_whatsapp',
+  'referral_link_copied',
+  'referral_link_shared',
 ]);
 
 export const ALLOWED_FORMS: ReadonlySet<string> = new Set([
@@ -82,6 +85,7 @@ export const ALLOWED_FORMS: ReadonlySet<string> = new Set([
   'form_primeiro_acesso',
   'form_trocar_senha',
   'form_revistoria',
+  'form_indicacao',
 ]);
 
 export const MAX_SCREENS = 30;

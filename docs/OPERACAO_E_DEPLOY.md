@@ -52,6 +52,18 @@ subir.** A doc de clonagem registra o baseline `0_init` como pendente em produç
 primeiro (`prisma migrate resolve --applied 0_init`, depois de conferir que o esquema corresponde). A
 migration de índices consome I/O — aplique fora do pico.
 
+### Régua de boletos por dias (migration `20261207120000`)
+
+A migration `20261207120000_regua_boleto_por_dias` troca `tipoMensagem` de `ENUM` para `VARCHAR(10)` em
+`BoletoNotificacaoExecucao` e `BoletoNotificacaoLog`. Os valores e os índices ficam como estão, mas o
+banco **reconstrói as duas tabelas**: aplique antes de subir o código e fora do horário da régua
+(`BOLETO_NOTIFICACAO_HORARIO`, 11:00 por padrão). Vale para todo deploy, com ou sem
+`BOLETO_NOTIFICACAO_REGUA_DIAS` — sem a variável, a régua segue a padrão, igual a antes.
+
+Voltar o código depois dela é seguro enquanto só existirem as etapas da régua padrão nas tabelas. Depois
+que um deploy com régua por dias gravar etapas novas (`DM10`, `DM3`…), o código anterior não consegue
+ler essas linhas.
+
 ### Conferências no banco antes da primeira implantação
 
 Rode em produção (somente leitura) e avalie o resultado antes de subir:

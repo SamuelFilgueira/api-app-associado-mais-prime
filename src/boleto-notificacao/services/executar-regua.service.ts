@@ -1,6 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { ResultadoDaTrava, TravaService } from 'src/infra/redis/trava.service';
 import { formatDateBR, formatDateISO, startOfDay } from 'src/shared/date.util';
+import { DomainError } from 'src/shared/erros/erros';
 import { baseTag } from 'src/shared/log.util';
 import { BoletoNotificacaoConfigService } from 'src/boleto-notificacao/config/boleto-notificacao.config';
 import { janelaDaEtapa } from 'src/boleto-notificacao/domain/regua-janelas';
@@ -10,10 +11,7 @@ import {
   resultadoDaEtapa,
   ResultadoMomento,
 } from 'src/boleto-notificacao/domain/regua-resultado';
-import {
-  TIPOS_MENSAGEM,
-  TipoMensagem,
-} from 'src/boleto-notificacao/domain/regua-tipos';
+import { TipoMensagem } from 'src/boleto-notificacao/domain/regua-tipos';
 import { ReguaDaBaseService } from 'src/boleto-notificacao/services/regua-da-base.service';
 import { ReguaMetricaService } from 'src/boleto-notificacao/services/regua-metrica.service';
 
@@ -49,6 +47,9 @@ export const INTERVALO_DE_ESPERA_MS = 15_000;
 export const TENTATIVAS_DE_TRAVA =
   Math.ceil(TTL_DA_TRAVA_MS / INTERVALO_DE_ESPERA_MS) + 2;
 
+/** `code` do erro quando se pede uma etapa que a régua configurada não tem. */
+export const CODIGO_ETAPA_FORA_DA_REGUA = 'ETAPA_FORA_DA_REGUA';
+
 /**
  * Chave da trava: base + data de referência. É a granularidade em que a
  * rotina trabalha — UMA varredura do SGA por base e dia alimenta as seis
@@ -83,9 +84,22 @@ export class ExecutarReguaService {
     aoEncontrarTrava: AoEncontrarTrava = 'aguardar',
   ): Promise<ResultadoMomento[]> {
     const config = this.configService.get();
+    // Antes de qualquer consulta: etapa que não existe na régua deste deploy
+    // (job enfileirado antes de uma troca de configuração) não pode custar
+    // uma varredura do SGA por tentativa. DomainError: a fila não repete.
+    const foraDaRegua = (options.tipos ?? []).filter(
+      (tipo) => !config.etapas.includes(tipo),
+    );
+    if (foraDaRegua.length > 0) {
+      throw new DomainError(
+        CODIGO_ETAPA_FORA_DA_REGUA,
+        `Etapa(s) fora da régua configurada: ${foraDaRegua.join(', ')} (etapas: ${config.etapas.join(', ')})`,
+        { detalhes: { etapas: config.etapas, foraDaRegua } },
+      );
+    }
     const contexto: ContextoDaRegua = {
       dataReferencia: startOfDay(options.dataReferencia ?? new Date()),
-      tipos: options.tipos?.length ? options.tipos : TIPOS_MENSAGEM,
+      tipos: options.tipos?.length ? options.tipos : config.etapas,
       dryRun: options.dryRun === true,
       origem: options.origem ?? 'MANUAL',
     };

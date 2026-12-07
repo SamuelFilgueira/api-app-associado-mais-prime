@@ -178,6 +178,47 @@ model AcessoContaLog {
   @@index([criadoEm], map: "AcessoContaLog_criadoEm_idx")
 }
 
+/// Código de indicação do associado: é ele (e não o id) que vai no link de
+/// indicação e que identifica as indicações de cada um no painel. Aleatório,
+/// criado na primeira vez que o associado abre a tela de indicação.
+/// Docs: docs/INDICACAO.md
+model CodigoDeIndicacao {
+  userId   Int      @id
+  codigo   String   @unique(map: "CodigoDeIndicacao_codigo_key") @db.VarChar(12)
+  criadoEm DateTime @default(now())
+}
+
+/// Indicação de um novo cliente feita por um associado: pelo formulário do
+/// app (`APP`) ou pela página pública do link de indicação (`LINK`). Sem FK
+/// para `user`, como os demais históricos: o código, o nome e o CPF de quem
+/// indicou ficam retratados na linha. Docs: docs/INDICACAO.md
+model Indicacao {
+  id              Int      @id @default(autoincrement())
+  /// Código de indicação de quem indicou (o que vai no link).
+  indicadorCodigo String   @db.VarChar(12)
+  /// Id interno do associado que indicou. Nunca sai em rota pública.
+  indicadorId     Int
+  indicadorNome   String   @db.VarChar(191)
+  indicadorCpf    String?  @db.VarChar(14)
+  baseOrigin      String   @db.VarChar(50)
+  /// APP | LINK
+  origem          String   @db.VarChar(10)
+  nome            String   @db.VarChar(150)
+  /// Só dígitos, com DDD (10 ou 11).
+  telefone        String   @db.VarChar(11)
+  /// Sem hífen, em maiúsculas (AAA9999 ou AAA9A99).
+  placa           String   @db.VarChar(7)
+  email           String   @db.VarChar(150)
+  ipAddress       String?  @db.VarChar(45)
+  userAgent       String?  @db.VarChar(500)
+  criadoEm        DateTime @default(now())
+
+  @@index([indicadorCodigo, criadoEm], map: "Indicacao_indicadorCodigo_criadoEm_idx")
+  @@index([indicadorId, criadoEm], map: "Indicacao_indicadorId_criadoEm_idx")
+  @@index([criadoEm], map: "Indicacao_criadoEm_idx")
+  @@index([placa], map: "Indicacao_placa_idx")
+}
+
 model MarketingNotificationAuditLog {
   id                         Int            @id @default(autoincrement())
   adminPanelUserId           Int
@@ -651,7 +692,8 @@ model ReinspectionPayment {
 model BoletoNotificacaoExecucao {
   id                     Int                             @id @default(autoincrement())
   tenant                 String                          @db.VarChar(50)
-  tipoMensagem           BoletoNotificacaoTipo
+  /// Etapa da régua: DM<n> = n dias antes, D0 = no dia, D<n> = n dias depois
+  tipoMensagem           String                          @db.VarChar(10)
   dataReferencia         DateTime                        @db.Date
   dataAlvo               DateTime                        @db.Date
   status                 BoletoNotificacaoExecucaoStatus @default(EM_ANDAMENTO)
@@ -694,7 +736,8 @@ model BoletoNotificacaoLog {
   nossoNumero            String?                   @db.VarChar(50)
   quantidadeBoletos      Int                       @default(1)
   dataVencimentoOriginal DateTime                  @db.Date
-  tipoMensagem           BoletoNotificacaoTipo
+  /// Etapa da régua: DM<n> = n dias antes, D0 = no dia, D<n> = n dias depois
+  tipoMensagem           String                    @db.VarChar(10)
   expoPushToken          String?                   @db.VarChar(255)
   statusEnvio            BoletoNotificacaoStatus   @default(ENFILEIRADO)
   expoTicketId           String?                   @db.VarChar(100)
@@ -972,21 +1015,13 @@ enum AdminPanelRole {
   COBRANCA
   ADMIN
   RESET_PASSWORD
+  INDICACAO
 }
 
 enum ReinspectionPhotoStatus {
   PENDENTE
   APROVADA
   REPROVADA
-}
-
-enum BoletoNotificacaoTipo {
-  DM5
-  D0
-  D1
-  D5
-  D6
-  D20
 }
 
 enum BoletoNotificacaoStatus {

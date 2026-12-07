@@ -78,6 +78,7 @@ export class BoletoNotificacaoAdminController {
   @HttpCode(HttpStatus.OK)
   async executar(@Body() dto: ExecutarRotinaDto) {
     const dataReferencia = this.parseDataReferencia(dto.dataReferencia);
+    this.exigirEtapasDaRegua(dto.tipos);
 
     if (dto.sync) {
       const resultados = await this.notificacaoService.executarManual({
@@ -171,6 +172,17 @@ export class BoletoNotificacaoAdminController {
   async sincronizarAgendamento() {
     await this.schedulerService.sincronizarAgendamento();
     return this.schedulerService.statusAgendamento();
+  }
+
+  /** As etapas pedidas têm de existir na régua configurada neste deploy. */
+  private exigirEtapasDaRegua(tipos?: string[]): void {
+    const { etapas } = this.configService.get();
+    const invalidas = (tipos ?? []).filter((tipo) => !etapas.includes(tipo));
+    if (invalidas.length > 0) {
+      throw new BadRequestException(
+        `tipos inválidos: ${invalidas.join(', ')} (etapas da régua: ${etapas.join(', ')})`,
+      );
+    }
   }
 
   private parseDataReferencia(valor?: string): Date {

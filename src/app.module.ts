@@ -33,6 +33,7 @@ import { BoletoNotificacaoModule } from './boleto-notificacao/boleto-notificacao
 import { ExpoUpdatesModule } from './expo-updates/expo-updates.module';
 import { DirectPartnersModule } from './direct-partners/direct-partners.module';
 import { AssociadoSorteModule } from './associado-sorte/associado-sorte.module';
+import { IndicacaoModule } from './indicacao/indicacao.module';
 
 @Module({
   imports: [
@@ -70,6 +71,7 @@ import { AssociadoSorteModule } from './associado-sorte/associado-sorte.module';
     ExpoUpdatesModule,
     DirectPartnersModule,
     AssociadoSorteModule,
+    IndicacaoModule,
   ],
   controllers: [AppController],
   providers: [AppService],

@@ -2,6 +2,9 @@ import { Injectable, Logger } from '@nestjs/common';
 import { TENANT } from 'src/config/tenant.config';
 import { SGA_BASE_URL } from 'src/integrations/hinova/hinova.constants';
 import {
+  DIA_MAXIMO_DA_REGUA,
+  DIA_MINIMO_DA_REGUA,
+  etapasDaRegua,
   TIPOS_MENSAGEM,
   TipoMensagem,
 } from 'src/boleto-notificacao/domain/regua-tipos';
@@ -24,8 +27,25 @@ export interface BoletoNotificacaoConfig {
   /** Cron derivado do horário. */
   cronPattern: string;
   /**
+   * Etapas que a rotina executa, na ordem. Régua padrão: DM5, D0, D1, D5, D6
+   * e D20. Régua por dias: uma etapa por dia de `dias` (DM10, DM5, D0, D5…).
+   */
+  etapas: TipoMensagem[];
+  /**
+   * Régua por dias (BOLETO_NOTIFICACAO_REGUA_DIAS): dias em relação ao
+   * vencimento, em ordem crescente — negativo = antes, 0 = no dia, positivo =
+   * depois. Cada dia é uma etapa de dia exato. Ausente = régua padrão.
+   */
+  dias?: number[];
+  /**
+   * Régua por dias: variáveis da régua padrão que estão definidas no ambiente
+   * e NÃO são usadas (offsets, alcance do D+20 e contrato suspenso).
+   */
+  variaveisIgnoradas?: string[];
+  /**
    * Offsets em dias corridos a partir de D (vencimento efetivo).
    * DM5 é a etapa pré-vencimento: valor N = janela de D-N até D-1.
+   * Na régua por dias: a distância de cada etapa ao vencimento.
    */
   offsets: Record<TipoMensagem, number>;
   /** Textos por etapa (tokens: {nome}, {placa}, {mes}, {data}, {vencimento}, {quantidade}). */
@@ -37,7 +57,8 @@ export interface BoletoNotificacaoConfig {
   codigosTipoBoleto: string[];
   /**
    * Situações de veículo que caracterizam "contrato suspenso" (exigido pela
-   * régua nas etapas D+6 e D+20). Vazio = não aplica o filtro extra.
+   * régua nas etapas D+6 e D+20). Vazio = não aplica o filtro extra. Sempre
+   * vazio na régua por dias: nela toda etapa vale para qualquer boleto aberto.
    */
   situacoesContratoSuspenso: string[];
   /**
@@ -216,6 +237,125 @@ function parseOffsets(env: NodeJS.ProcessEnv): Record<TipoMensagem, number> {
   return offsets;
 }
 
+/** Variáveis que só existem para a régua padrão. */
+const VARIAVEIS_SO_DA_REGUA_PADRAO = [
+  'BOLETO_NOTIFICACAO_OFFSET_DM5',
+  'BOLETO_NOTIFICACAO_OFFSET_D1',
+  'BOLETO_NOTIFICACAO_OFFSET_D5',
+  'BOLETO_NOTIFICACAO_OFFSET_D6',
+  'BOLETO_NOTIFICACAO_OFFSET_D20',
+  'BOLETO_NOTIFICACAO_D20_ALCANCE',
+  'BOLETO_NOTIFICACAO_SITUACOES_SUSPENSO',
+];
+
+/**
+ * BOLETO_NOTIFICACAO_REGUA_DIAS: lista de dias em relação ao vencimento
+ * (ex.: `-10,-5,-3,0,5`). Vazio = régua padrão (`undefined`). Devolve os dias
+ * em ordem crescente; valor fora do formato ou repetido derruba o boot.
+ */
+function parseDiasDaRegua(value: string | undefined): number[] | undefined {
+  if (value === undefined || value.trim() === '') return undefined;
+  const dias = value.split(',').map((bruto) => {
+    const texto = bruto.trim();
+    const dia = /^[+-]?\d+$/.test(texto) ? Number(texto) + 0 : NaN;
+    if (
+      !Number.isInteger(dia) ||
+      dia < DIA_MINIMO_DA_REGUA ||
+      dia > DIA_MAXIMO_DA_REGUA
+    ) {
+      throw new Error(
+        `BOLETO_NOTIFICACAO_REGUA_DIAS="${value}" inválido: "${texto}" não é um dia — use inteiros entre ${DIA_MINIMO_DA_REGUA} e ${DIA_MAXIMO_DA_REGUA} separados por vírgula (negativo = antes do vencimento, 0 = no dia, positivo = depois)`,
+      );
+    }
+    return dia;
+  });
+  const repetido = dias.find((dia, i) => dias.indexOf(dia) !== i);
+  if (repetido !== undefined) {
+    throw new Error(
+      `BOLETO_NOTIFICACAO_REGUA_DIAS="${value}" inválido: o dia ${repetido} aparece mais de uma vez`,
+    );
+  }
+  return dias.sort((a, b) => a - b);
+}
+
+/**
+ * Textos da régua por dias. Não há texto padrão: os da régua padrão citam a
+ * regra e a marca de quem a definiu, e sair com eles por esquecimento seria
+ * mandar a mensagem errada. Etapa sem título ou corpo derruba o boot.
+ */
+function parseMensagensDaReguaPorDias(
+  env: NodeJS.ProcessEnv,
+  etapas: TipoMensagem[],
+): Record<TipoMensagem, MensagemConfig> {
+  const mensagens: Record<TipoMensagem, MensagemConfig> = {};
+  const faltando: string[] = [];
+  for (const tipo of etapas) {
+    const titulo = env[`BOLETO_NOTIFICACAO_MSG_${tipo}_TITULO`]?.trim() ?? '';
+    const corpo = env[`BOLETO_NOTIFICACAO_MSG_${tipo}_CORPO`]?.trim() ?? '';
+    if (!titulo) faltando.push(`BOLETO_NOTIFICACAO_MSG_${tipo}_TITULO`);
+    if (!corpo) faltando.push(`BOLETO_NOTIFICACAO_MSG_${tipo}_CORPO`);
+    mensagens[tipo] = { titulo, corpo };
+  }
+  if (faltando.length > 0) {
+    throw new Error(
+      `BOLETO_NOTIFICACAO_REGUA_DIAS: toda etapa da régua por dias precisa de título e corpo — defina ${faltando.join(', ')}`,
+    );
+  }
+  return mensagens;
+}
+
+/**
+ * O que muda entre a régua padrão e a régua por dias. Na padrão, tudo sai
+ * das mesmas variáveis e defaults de sempre.
+ */
+function parseRegua(
+  env: NodeJS.ProcessEnv,
+): Pick<
+  BoletoNotificacaoConfig,
+  | 'etapas'
+  | 'dias'
+  | 'variaveisIgnoradas'
+  | 'offsets'
+  | 'mensagens'
+  | 'situacoesContratoSuspenso'
+  | 'alcanceD20'
+> {
+  const dias = parseDiasDaRegua(env.BOLETO_NOTIFICACAO_REGUA_DIAS);
+  if (!dias) {
+    return {
+      etapas: TIPOS_MENSAGEM,
+      offsets: parseOffsets(env),
+      mensagens: parseMensagens(env),
+      situacoesContratoSuspenso: parseLista(
+        env.BOLETO_NOTIFICACAO_SITUACOES_SUSPENSO,
+      ),
+      alcanceD20: parseInteiro(
+        'BOLETO_NOTIFICACAO_D20_ALCANCE',
+        env.BOLETO_NOTIFICACAO_D20_ALCANCE,
+        40,
+        0,
+        365,
+      ),
+    };
+  }
+
+  const etapas = etapasDaRegua({ dias });
+  return {
+    etapas,
+    dias,
+    variaveisIgnoradas: VARIAVEIS_SO_DA_REGUA_PADRAO.filter(
+      (nome) => (env[nome] ?? '').trim() !== '',
+    ),
+    offsets: Object.fromEntries(
+      etapas.map((tipo, i) => [tipo, Math.abs(dias[i])]),
+    ),
+    mensagens: parseMensagensDaReguaPorDias(env, etapas),
+    // Faixa de atraso e contrato suspenso são regras da régua padrão.
+    situacoesContratoSuspenso: [],
+    alcanceD20: 0,
+  };
+}
+
 /**
  * Carrega a configuração da rotina a partir das variáveis de ambiente,
  * aplicando defaults e validando valores. Lança erro em configuração inválida.
@@ -229,19 +369,8 @@ export function loadBoletoNotificacaoConfig(
     enabled: parseBoolean(env.BOLETO_NOTIFICACAO_ENABLED, false),
     horario,
     cronPattern: cron,
-    offsets: parseOffsets(env),
-    mensagens: parseMensagens(env),
+    ...parseRegua(env),
     codigosTipoBoleto: parseLista(env.BOLETO_NOTIFICACAO_CODIGOS_TIPO_BOLETO),
-    situacoesContratoSuspenso: parseLista(
-      env.BOLETO_NOTIFICACAO_SITUACOES_SUSPENSO,
-    ),
-    alcanceD20: parseInteiro(
-      'BOLETO_NOTIFICACAO_D20_ALCANCE',
-      env.BOLETO_NOTIFICACAO_D20_ALCANCE,
-      40,
-      0,
-      365,
-    ),
     quantidadePorPagina: parseInteiro(
       'BOLETO_NOTIFICACAO_QTD_POR_PAGINA',
       env.BOLETO_NOTIFICACAO_QTD_POR_PAGINA,
@@ -282,14 +411,22 @@ export class BoletoNotificacaoConfigService {
 
   constructor() {
     this.config = loadBoletoNotificacaoConfig();
+    const regua = this.config.dias
+      ? `regua=POR_DIAS dias=[${this.config.dias.join(',')}] etapas=[${this.config.etapas.join(',')}] `
+      : `offsets=DM5:${this.config.offsets.DM5}/D1:${this.config.offsets.D1}/D5:${this.config.offsets.D5}/D6:${this.config.offsets.D6}/D20:${this.config.offsets.D20} `;
     this.logger.log(
       `[BOLETO-NOTIF] Config: enabled=${this.config.enabled} horario=${this.config.horario} ` +
-        `offsets=DM5:${this.config.offsets.DM5}/D1:${this.config.offsets.D1}/D5:${this.config.offsets.D5}/D6:${this.config.offsets.D6}/D20:${this.config.offsets.D20} ` +
+        regua +
         `tiposBoleto=[${this.config.codigosTipoBoleto.join(',') || 'todos'}] ` +
         `suspenso=[${this.config.situacoesContratoSuspenso.join(',') || 'sem filtro'}] ` +
         `pagina=${this.config.quantidadePorPagina} pausaEntrePaginas=${this.config.pausaEntrePaginasMs}ms tenants=[${this.config.tenants.join(',')}]` +
         `${this.config.sgaMockFile ? ' MOCK_SGA=' + this.config.sgaMockFile : ''}`,
     );
+    if (this.config.variaveisIgnoradas?.length) {
+      this.logger.warn(
+        `[BOLETO-NOTIF] régua por dias (BOLETO_NOTIFICACAO_REGUA_DIAS) ativa: ${this.config.variaveisIgnoradas.join(', ')} ${this.config.variaveisIgnoradas.length > 1 ? 'estão definidas e não são usadas' : 'está definida e não é usada'}`,
+      );
+    }
   }
 
   get(): BoletoNotificacaoConfig {

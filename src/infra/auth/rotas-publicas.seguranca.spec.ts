@@ -25,6 +25,10 @@ const ROTAS_PUBLICAS: Record<string, string> = {
   'POST /app-version/validate': 'gate de versão mínima, chamado antes do login',
   'GET /expo-updates/manifest': 'protocolo de atualização OTA do app',
   'GET /expo-updates/assets': 'arquivos do update OTA (públicos e imutáveis)',
+  'GET /indicacao/publico/:codigo':
+    'página do link de indicação: código aleatório → só o primeiro nome de quem indicou (limitada por IP)',
+  'POST /indicacao/publico/:codigo':
+    'página do link de indicação: quem recebe o link ainda não é associado (limitada por telefone e IP)',
 };
 
 describe('Inventário de rotas — toda rota tem guard ou é pública de propósito', () => {
@@ -94,6 +98,9 @@ describe('Inventário de rotas — toda rota tem guard ou é pública de propós
       'POST /admin/associados/:userId/sessoes/encerrar-todas',
       'AdminPanelRoleGuard',
     ],
+    ['POST /indicacao', 'SomenteAssociadoGuard'],
+    ['GET /indicacao/meu-link', 'SomenteAssociadoGuard'],
+    ['GET /admin/indicacoes', 'AdminPanelRoleGuard'],
   ])('%s exige %s', (rota, guard) => {
     const encontrada = rotas.find((r) => r.rota === rota);
 

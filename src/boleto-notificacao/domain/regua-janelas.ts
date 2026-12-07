@@ -1,8 +1,9 @@
 import { addDays, formatDateBR, startOfDay } from 'src/shared/date.util';
 import { calcularDataAlvo } from 'src/boleto-notificacao/helpers/ciclo-cobranca.helper';
 import {
+  etapasDaRegua,
   RegrasDeJanela,
-  TIPOS_MENSAGEM,
+  tipoDoDia,
   TipoMensagem,
 } from 'src/boleto-notificacao/domain/regua-tipos';
 
@@ -24,6 +25,24 @@ function descrever(inicio: Date, fim: Date): string {
 }
 
 /**
+ * Régua por dias: a etapa vale para UM dia — o boleto cujo vencimento
+ * efetivo está exatamente a `dia` dias da referência. Sem faixa de atraso:
+ * ligar a régua não dispara nada para o que já passou do dia.
+ */
+function janelaDoDia(
+  referencia: Date,
+  tipo: TipoMensagem,
+  dias: number[],
+): JanelaEtapa {
+  const dia = dias.find((d) => tipoDoDia(d) === tipo);
+  if (dia === undefined) {
+    throw new Error(`Etapa ${tipo} não faz parte da régua configurada`);
+  }
+  const data = calcularDataAlvo(referencia, dia);
+  return { inicio: data, fim: data, descricao: descrever(data, data) };
+}
+
+/**
  * Janela de vencimento efetivo da etapa. Regra global: a etapa é definida
  * pela FAIXA DE ATRASO do boleto (ABERTO + tipo permitido), não apenas pelo
  * dia exato — assim um boleto que "entra atrasado" na régua recebe a
@@ -39,6 +58,7 @@ export function janelaDaEtapa(
   regras: RegrasDeJanela,
 ): JanelaEtapa {
   const referencia = startOfDay(dataReferencia);
+  if (regras.dias) return janelaDoDia(referencia, tipo, regras.dias);
   const { offsets } = regras;
 
   // atraso maior = vencimento mais antigo → é o INÍCIO da janela de datas
@@ -68,17 +88,28 @@ export function janelaDaEtapa(
       return faixaAtraso(offsets.D6, offsets.D20 - 1);
     case 'D20':
       return faixaAtraso(offsets.D20, offsets.D20 + regras.alcanceD20);
+    default:
+      throw new Error(`Etapa ${tipo} não faz parte da régua configurada`);
   }
 }
 
 /**
  * Janela ampla da consulta única ao SGA por base: do vencimento mais antigo
  * que ainda recebe D+20 até o mais futuro que já recebe D-5.
+ *
+ * Régua por dias: do dia mais atrasado ao mais adiantado da lista — uma
+ * consulta só, do tamanho exato do que as etapas usam.
  */
 export function janelaDeConsulta(
   dataReferencia: Date,
   regras: RegrasDeJanela,
 ): IntervaloDeDatas {
+  if (regras.dias) {
+    return {
+      inicio: calcularDataAlvo(dataReferencia, Math.max(...regras.dias)),
+      fim: calcularDataAlvo(dataReferencia, Math.min(...regras.dias)),
+    };
+  }
   return {
     inicio: calcularDataAlvo(
       dataReferencia,
@@ -100,7 +131,7 @@ export function vencimentoNaJanela(
 
 /** Janelas de todas as etapas para uma data (apoio ao painel). */
 export function simularJanelas(dataReferencia: Date, regras: RegrasDeJanela) {
-  return TIPOS_MENSAGEM.map((tipo) => ({
+  return etapasDaRegua(regras).map((tipo) => ({
     tipo,
     offset: regras.offsets[tipo],
     dataAlvo: janelaDaEtapa(dataReferencia, tipo, regras).descricao,

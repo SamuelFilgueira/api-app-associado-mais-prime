@@ -55,6 +55,7 @@ Textos default = textos oficiais do PDF (em `DEFAULT_MENSAGENS`, `config/boleto-
 |---|---|---|
 | `BOLETO_NOTIFICACAO_ENABLED` | `false` | Liga o cron diário; execução manual funciona sempre |
 | `BOLETO_NOTIFICACAO_HORARIO` | `11:00` | HH:mm America/Sao_Paulo |
+| `BOLETO_NOTIFICACAO_REGUA_DIAS` | vazio (régua padrão) | Troca as seis etapas por uma lista de dias, ex.: `-10,-5,-3,0,5`. Ver "Régua por dias" no fim deste documento |
 | `BOLETO_NOTIFICACAO_OFFSET_{DM5,D1,D5,D6,D20}` | `5,1,5,6,20` | Dias corridos (DM5 = tamanho da janela pré-vencimento) |
 | `BOLETO_NOTIFICACAO_MSG_<ETAPA>_{TITULO,CORPO}` | textos da régua | `<ETAPA>` ∈ DM5, D0, D1, D5, D6, D20 |
 | `BOLETO_NOTIFICACAO_CODIGOS_TIPO_BOLETO` | vazio (todos) | ex.: `1,5` |
@@ -106,3 +107,90 @@ Migration: `20260910120000_regua_boleto_notificacao_v2` (amplia o enum `tipoMens
 - A resposta do `executar` síncrono ganhou `totalReenvios` e `totalPendentes`.
 - Métrica `boleto_regua_ultima_execucao_timestamp_seconds` por base; o alerta dispara se passar de
   26 h sem conclusão.
+
+## Régua por dias (dezembro de 2026)
+
+A régua descrita acima é a **padrão** e continua valendo, sem nenhuma mudança, em todo deploy que não
+define `BOLETO_NOTIFICACAO_REGUA_DIAS`. Com a variável definida, o deploy passa a usar a **régua por
+dias**: quem configura escolhe em quais dias, em relação ao vencimento, o push sai.
+
+```env
+# 10, 5 e 3 dias antes, no dia e 5 dias depois
+BOLETO_NOTIFICACAO_REGUA_DIAS=-10,-5,-3,0,5
+```
+
+- **Formato**: inteiros de `-60` a `60` separados por vírgula. Negativo = dias antes do vencimento,
+  `0` = no dia, positivo = dias depois. A ordem não importa; dia repetido ou valor fora do formato
+  derruba o boot com a mensagem dizendo o que está errado.
+- **Para tirar um dia, apague-o da lista; para acrescentar, inclua-o** (e os dois textos dele). Vale no
+  próximo restart.
+- **Nome da etapa**: cada dia vira uma etapa — `DM<n>` para n dias antes, `D0` para o dia, `D<n>` para n
+  dias depois. `-10,-5,-3,0,5` → `DM10`, `DM5`, `DM3`, `D0`, `D5`. É esse nome que aparece no log, no
+  painel, em `tipos` do `POST /executar` e nas variáveis de texto.
+- **Textos**: `BOLETO_NOTIFICACAO_MSG_<ETAPA>_TITULO` e `_CORPO` são **obrigatórios para toda etapa**
+  (mesmos tokens da régua padrão). Não há texto padrão: os da régua padrão falam de perda de proteção,
+  de nova vistoria e citam a marca de quem a definiu. Etapa sem título ou corpo derruba o boot, com os
+  nomes das variáveis que faltam.
+- **Dia exato**: a etapa vale só para o boleto que vence (ou venceu) exatamente naquele número de dias.
+  Não há faixa de atraso nem janela: ligar a régua, ou acrescentar um dia, não dispara nada para quem já
+  passou do dia. A contrapartida é que, se a rotina não rodar num dia (as três tentativas do job
+  falharem), as etapas daquele dia não são repostas — o mesmo que já acontece com a D0 e a D+5 da régua
+  padrão.
+- **O que não se aplica**: `BOLETO_NOTIFICACAO_OFFSET_*`, `BOLETO_NOTIFICACAO_D20_ALCANCE` e
+  `BOLETO_NOTIFICACAO_SITUACOES_SUSPENSO` são da régua padrão. Se estiverem definidas, são ignoradas e o
+  boot avisa no log quais são. `DM5`, `D5`, `D6` e `D20`, aqui, são dias comuns.
+- **O que continua igual**: boleto ABERTO, `BOLETO_NOTIFICACAO_CODIGOS_TIPO_BOLETO`, "mais recente por
+  placa", um push por associado × vencimento × etapa, reenvio de quem ficou no meio do caminho, recibos,
+  trava por base e dia, horário e agendamento.
+
+### Consulta ao SGA (bloqueio de token)
+
+Nada muda na forma de consultar a Hinova: **uma consulta por base e dia** alimenta todas as etapas, com
+a pausa entre páginas (`BOLETO_NOTIFICACAO_PAUSA_ENTRE_PAGINAS_MS`) e sem alternar para o token reserva.
+Acrescentar dias não acrescenta consultas. O período consultado vai do dia mais atrasado ao mais
+adiantado da lista — `-10,-5,-3,0,5` consulta de hoje−5 a hoje+10, 16 dias, contra os 66 da régua
+padrão (hoje−60 a hoje+5).
+
+Uma etapa pedida que não existe na régua do deploy (rota manual, ou job enfileirado antes de uma troca
+de configuração) é recusada **antes** da consulta: 400 na rota, e no job um erro definitivo
+(`ETAPA_FORA_DA_REGUA`), que a fila não repete.
+
+### Exemplo completo
+
+```env
+BOLETO_NOTIFICACAO_ENABLED=true
+BOLETO_NOTIFICACAO_HORARIO=11:00
+BOLETO_NOTIFICACAO_REGUA_DIAS=-10,-5,-3,0,5
+BOLETO_NOTIFICACAO_MSG_DM10_TITULO=Seu boleto de {mes} já está no app
+BOLETO_NOTIFICACAO_MSG_DM10_CORPO=Oi, {nome}! O boleto da sua proteção já está disponível e vence em {data}. Quando quiser, é só abrir o app e pagar.
+BOLETO_NOTIFICACAO_MSG_DM5_TITULO=...
+BOLETO_NOTIFICACAO_MSG_DM5_CORPO=...
+BOLETO_NOTIFICACAO_MSG_DM3_TITULO=...
+BOLETO_NOTIFICACAO_MSG_DM3_CORPO=...
+BOLETO_NOTIFICACAO_MSG_D0_TITULO=...
+BOLETO_NOTIFICACAO_MSG_D0_CORPO=...
+BOLETO_NOTIFICACAO_MSG_D5_TITULO=...
+BOLETO_NOTIFICACAO_MSG_D5_CORPO=...
+```
+
+Cada texto fica em uma linha, sem aspas e sem `#`.
+
+### Conferir depois de configurar
+
+1. Log do boot: `[BOLETO-NOTIF] Config: enabled=true ... regua=POR_DIAS dias=[-10,-5,-3,0,5] etapas=[DM10,DM5,DM3,D0,D5]`.
+2. `GET /api/boleto-notificacao/admin/config`: `dias`, `etapas`, `mensagens` (uma por etapa) e
+   `variaveisIgnoradas`.
+3. Dry-run pelo painel (`dryRun` e `sync`): uma linha por etapa, com o texto renderizado na amostra.
+
+### Banco e painel
+
+- Migration `20261207120000_regua_boleto_por_dias`: `tipoMensagem` de `BoletoNotificacaoExecucao` e
+  `BoletoNotificacaoLog` deixa de ser `ENUM` e vira `VARCHAR(10)`. As linhas existentes e os índices
+  (inclusive a unique de idempotência) ficam como estão.
+- O painel lê as etapas de `etapas` da resposta de `/config`. A versão anterior da página, com as seis
+  etapas fixas, quebra num deploy com régua por dias: publique o painel junto.
+- Código: regra em `domain/regua-tipos.ts` (`tipoDoDia`, `etapasDaRegua`) e `domain/regua-janelas.ts`
+  (`RegrasDeJanela.dias`); configuração em `config/boleto-notificacao.config.ts` (`parseRegua`). O
+  caminho da régua padrão não foi alterado. Testes: `domain/regua-por-dias.spec.ts`,
+  `config/boleto-notificacao.config.spec.ts`, `services/boleto-notificacao.regua-por-dias.spec.ts` e
+  `test/integracao/regua-log.integration-spec.ts`.

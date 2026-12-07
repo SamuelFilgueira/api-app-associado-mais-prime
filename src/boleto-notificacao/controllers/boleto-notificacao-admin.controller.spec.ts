@@ -192,6 +192,21 @@ describe('BoletoNotificacaoAdminController — POST executar', () => {
     expect(regua.sgaClient.listarAbertosPorVencimento).not.toHaveBeenCalled();
   });
 
+  it('etapa que não existe na régua configurada → 400 dizendo as etapas válidas, nada é executado nem enfileirado', async () => {
+    const sync = await executar({ tipos: ['D0', 'DM10'], sync: true }).expect(
+      400,
+    );
+    expect(sync.body.message).toBe(
+      'tipos inválidos: DM10 (etapas da régua: DM5, D0, D1, D5, D6, D20)',
+    );
+    await executar({ tipos: ['DM10'] }).expect(400);
+    await executar({ tipos: [5] }).expect(400);
+    await executar({ tipos: [] }).expect(400);
+
+    expect(regua.sgaClient.listarAbertosPorVencimento).not.toHaveBeenCalled();
+    expect(produtor.enfileirar).not.toHaveBeenCalled();
+  });
+
   it('data inexistente → 400, nada é executado nem enfileirado', async () => {
     await executar({ dataReferencia: '31/02/2026', sync: true }).expect(400);
     await executar({ dataReferencia: '31/02/2026' }).expect(400);

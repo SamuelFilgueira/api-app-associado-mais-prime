@@ -2,15 +2,11 @@ import {
   ArrayNotEmpty,
   IsArray,
   IsBoolean,
-  IsIn,
   IsOptional,
   IsString,
   Matches,
 } from 'class-validator';
-import {
-  TIPOS_MENSAGEM,
-  TipoMensagem,
-} from 'src/boleto-notificacao/config/boleto-notificacao.config';
+import { TipoMensagem } from 'src/boleto-notificacao/config/boleto-notificacao.config';
 
 /** Corpo de POST /boleto-notificacao/admin/executar. */
 export class ExecutarRotinaDto {
@@ -29,11 +25,14 @@ export class ExecutarRotinaDto {
   @IsString({ each: true })
   tenants?: string[];
 
-  /** Subconjunto de momentos do ciclo (default: D0, D5, D6). */
+  /**
+   * Subconjunto das etapas da régua configurada (default: todas). Aqui só o
+   * formato; se a etapa existe neste deploy, quem confere é o controller.
+   */
   @IsOptional()
   @IsArray()
   @ArrayNotEmpty()
-  @IsIn(TIPOS_MENSAGEM, { each: true })
+  @IsString({ each: true })
   tipos?: TipoMensagem[];
 
   /** Simula sem enviar push nem gravar logs/execuções. Default: false. */

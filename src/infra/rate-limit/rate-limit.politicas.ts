@@ -152,6 +152,40 @@ export const POLITICAS_DE_LIMITE = {
     modo: 'aplicar',
     identificador: { corpo: 'chassi' },
   },
+  /** Indicação feita no app: o associado preenche os dados de terceiros. */
+  indicacao: {
+    janelas: [{ limite: 30, janelaSeg: HORA, chave: 'usuario' }],
+    contar: 'todas',
+    redisFora: 'memoria',
+    modo: 'aplicar',
+  },
+  /**
+   * Página pública do link de indicação, consulta do dono do link. Rota
+   * anônima: o código é aleatório, e o limite por IP freia quem tenta
+   * adivinhar.
+   */
+  indicacao_link: {
+    janelas: [{ limite: 30, janelaSeg: MINUTO, chave: 'ip' }],
+    contar: 'todas',
+    redisFora: 'memoria',
+    modo: 'aplicar',
+  },
+  /**
+   * Página pública do link de indicação, envio do formulário. Por telefone
+   * (a mesma pessoa repetindo) e por IP — este mais folgado, como no
+   * primeiro acesso: em dia de campanha muita gente chega pela mesma
+   * operadora.
+   */
+  indicacao_publica: {
+    janelas: [
+      { limite: 5, janelaSeg: HORA, chave: 'identificador' },
+      { limite: 60, janelaSeg: HORA, chave: 'ip' },
+    ],
+    contar: 'todas',
+    redisFora: 'memoria',
+    modo: 'aplicar',
+    identificador: { corpo: 'telefone', digitos: true },
+  },
 } as const satisfies Record<string, PoliticaDeLimite>;
 
 export type NomeDaPolitica = keyof typeof POLITICAS_DE_LIMITE;
