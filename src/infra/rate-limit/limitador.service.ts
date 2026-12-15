@@ -93,6 +93,25 @@ export class LimitadorService {
   }
 
   /**
+   * Apaga contadores (ex.: liberar o login de um CPF quando o painel redefine
+   * a senha). Limpa também a contagem em memória deste processo, que é a que
+   * vale enquanto o Redis está fora. Devolve quantos contadores existiam.
+   *
+   * @throws quando o Redis está indisponível — os contadores de lá podem
+   *         continuar bloqueando quando ele voltar, então o chamador não
+   *         pode tratar como liberado.
+   */
+  async zerar(chaves: string[]): Promise<number> {
+    if (chaves.length === 0) return 0;
+    let locais = 0;
+    for (const chave of chaves) {
+      if (this.local.delete(chave)) locais += 1;
+    }
+    const noRedis = await this.redis.del(...chaves);
+    return Math.max(locais, Number(noRedis) || 0);
+  }
+
+  /**
    * Ocupa uma vaga de execução simultânea e devolve quantas estão em uso.
    * A expiração devolve a vaga sozinha se o processo morrer no meio.
    */

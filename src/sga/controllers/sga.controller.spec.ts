@@ -95,7 +95,9 @@ describe('SgaController (validação de parâmetros e identidade)', () => {
         .send({ chassi: ' 9BWZZZ377VT004251 ', reinspectionRequired: true })
         .expect(204);
 
+      // O usuário vem do token (posse do veículo), nunca do corpo.
       expect(sgaService.setRevistoria).toHaveBeenCalledWith(
+        42,
         '9BWZZZ377VT004251',
         true,
       );

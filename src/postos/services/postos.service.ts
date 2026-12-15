@@ -12,9 +12,11 @@ import {
 import { BaseOrigin } from 'src/config/tenant.config';
 import { CacheService } from 'src/infra/cache/cache.service';
 import {
+  FiltrosDePostos,
   TTL_DO_CACHE_DE_POSTOS_SEG,
   chaveDoCacheDePostos,
   descreverPosto,
+  filtrarEOrdenarPostos,
   paginarPostos,
 } from 'src/postos/domain/busca-de-postos';
 import { baseTag } from 'src/shared/log.util';
@@ -37,6 +39,7 @@ export class PostosService {
     chassi: string,
     page: number = 1,
     baseOrigin: BaseOrigin,
+    filtros: FiltrosDePostos = {},
   ) {
     const vehicle = await this.prisma.userVehicle.findFirst({
       where: {
@@ -102,8 +105,12 @@ export class PostosService {
       );
     }
 
-    // Paginação local, sobre a lista completa (do Clubgas ou do cache).
-    const postos = Array.isArray(data.result) ? data.result : [];
+    // Filtro e ordenação do app e, depois, a paginação local — tudo sobre a
+    // lista completa (do Clubgas ou do cache), que não é alterada.
+    const postos = filtrarEOrdenarPostos(
+      Array.isArray(data.result) ? data.result : [],
+      filtros,
+    );
     const {
       pagination,
       result: paginatedResult,
@@ -116,10 +123,11 @@ export class PostosService {
     this.logger.log(
       `${tag} requisição: userId=${userId} chassi=${chassi} placa=${vehicle.plate} ` +
         `lat=${latitude} lng=${longitude} página=${page}/${totalPages} ` +
+        `combustível=${filtros.tipoCombustivel || 'todos'} ordenação=${filtros.ordenacao || 'distancia'} ` +
         `(itens ${start + 1}-${Math.min(end, totalElements)} de ${totalElements})`,
     );
     this.logger.log(
-      `${tag} lista completa do Clubgas (${totalElements} postos, ${pageSize} por página, fonte: ${fonte}):\n` +
+      `${tag} lista do Clubgas após o filtro (${totalElements} postos, ${pageSize} por página, fonte: ${fonte}):\n` +
         postos
           .map((posto, i) =>
             descreverPosto(posto, i, pageSize, i >= start && i < end),

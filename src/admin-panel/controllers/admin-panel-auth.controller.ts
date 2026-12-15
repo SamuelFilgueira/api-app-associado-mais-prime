@@ -14,6 +14,7 @@ import { AdminPanelUsersService } from 'src/admin-panel/services/admin-panel-use
 import { AdminPanelLoginDto } from 'src/admin-panel/dto/admin-panel-login.dto';
 import { ChangeAdminPanelPasswordDto } from 'src/admin-panel/dto/change-admin-panel-password.dto';
 import { LimiteDeTaxa } from 'src/infra/rate-limit/limite-de-taxa.decorator';
+import { BLOQUEIO_LOGIN_PAINEL } from 'src/infra/rate-limit/rate-limit.mensagens';
 
 /** Shape relevante do JWT do painel após o JwtStrategy.validate. */
 interface AdminPanelRequest {
@@ -26,7 +27,10 @@ export class AdminPanelAuthController {
     private readonly adminPanelUsersService: AdminPanelUsersService,
   ) {}
 
-  @LimiteDeTaxa('autenticacao', { identificador: { corpo: 'email' } })
+  @LimiteDeTaxa('autenticacao', {
+    identificador: { corpo: 'email' },
+    bloqueio: BLOQUEIO_LOGIN_PAINEL,
+  })
   @Post('login')
   @HttpCode(HttpStatus.OK)
   login(@Body() data: AdminPanelLoginDto) {

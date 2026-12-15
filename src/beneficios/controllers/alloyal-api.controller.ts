@@ -3,6 +3,7 @@ import {
   Controller,
   Get,
   Headers,
+  HttpCode,
   Param,
   Patch,
   Post,
@@ -20,6 +21,7 @@ import {
   AlloyalCouponOrderResponseDto,
   AlloyalCouponRedeemResponseDto,
 } from 'src/beneficios/dto/alloyal-coupon-redeem.dto';
+import { AlloyalCouponRedeemRequestDto } from 'src/beneficios/dto/alloyal-coupon-redeem-request.dto';
 import { AlloyalCreateUserRequestDto } from 'src/beneficios/dto/alloyal-create-user.dto';
 import {
   AlloyalLoginRequestDto,
@@ -491,6 +493,54 @@ export class AlloyalApiController {
       { uid, client, accessToken },
       (base, sessao) =>
         this.cupons.resgatarComCodigo(base, sessao, organization_id, coupon_id),
+    );
+  }
+
+  /**
+   * O mesmo resgate, em `POST` — é como o app chama. O cupom vem na query
+   * (resgate com código) ou no corpo. Com `confirmation_key` no corpo é o
+   * resgate presencial (QR Code da loja); sem ela, é o resgate com código da
+   * rota `GET` acima.
+   */
+  @Post('organizations/:organization_id/orders')
+  @HttpCode(200)
+  redeemCouponPost(
+    @Param('organization_id') organization_id: string,
+    @Query('coupon_id') cupomDaQuery: string | undefined,
+    @Body() corpo: AlloyalCouponRedeemRequestDto | undefined,
+    @Headers('uid') uid?: string,
+    @Headers('client') client?: string,
+    @Headers('access-token') accessToken?: string,
+    @BaseOrigin({ opcional: true }) baseOrigin?: BaseOriginType,
+  ): Promise<AlloyalCouponRedeemResponseDto> {
+    const cupomId = String(cupomDaQuery ?? corpo?.coupon_id ?? '');
+    const chave =
+      typeof corpo?.confirmation_key === 'string'
+        ? corpo.confirmation_key.trim()
+        : '';
+    const cabecalhos = { uid, client, accessToken };
+
+    if (chave) {
+      return this.comSessao(
+        'cupomResgatarPresencial',
+        baseOrigin,
+        cabecalhos,
+        (base, sessao) =>
+          this.cupons.resgatarPresencial(
+            base,
+            sessao,
+            organization_id,
+            cupomId,
+            chave,
+          ),
+      );
+    }
+    return this.comSessao(
+      'cupomResgatarComCodigo',
+      baseOrigin,
+      cabecalhos,
+      (base, sessao) =>
+        this.cupons.resgatarComCodigo(base, sessao, organization_id, cupomId),
     );
   }
 

@@ -34,6 +34,7 @@ Se uma base aparecer com `perfil=PADRAO` sem querer, o nome em `TENANT_BASES` n�
 
 - `GET /api/reinspection/regra` (app) e `GET /api/reinspection/regras` (painel — tela Templates de Fotos).
 - `GET /api/sga/veiculos` → campo aditivo `revistoria_obrigatoria`; `GET /api/sga/veiculos-info/:chassi` → campo aditivo `template_revistoria`.
+- A mesma consulta de `GET /api/sga/veiculos` grava `UserVehicle.reinspectionRequired` com o valor de `revistoria_obrigatoria` (sem escrita extra: vai no upsert da sincronização). O app deixou de chamar `PATCH /sga/set-revistoria` a cada carga da Home; a rota continua existindo para as versões instaladas.
 - `SgaService.criarBoletoReativacao` (conta, tipo, situação após o boleto), `BoletoReativacaoService` (tipo na adoção) e `BoletoVerificacaoProcessor` (situações após o pagamento).
 
 ## App da Hertz

@@ -49,7 +49,7 @@ describe('contrato de erro das rotas /alloyal/*', () => {
     return lancado as HttpException;
   };
 
-  it('a tabela É o contrato com o app: 20 rotas, status e mensagem fixos', () => {
+  it('a tabela É o contrato com o app: 21 rotas, status e mensagem fixos', () => {
     const tabela = Object.fromEntries(
       Object.entries(ERROS_FIXOS_ALLOYAL).map(([rota, erro]) => [
         rota,
@@ -76,6 +76,7 @@ describe('contrato de erro das rotas /alloyal/*', () => {
       cuponsDaFilial: '500 Erro ao buscar cupons da filial',
       cupomDetalhe: '500 Erro ao buscar detalhes do cupom',
       cupomResgatarComCodigo: '500 Erro ao resgatar cupom com código',
+      cupomResgatarPresencial: '500 Erro ao resgatar cupom via QR Code',
       pedidos: '500 Erro ao listar resgates de cupons',
       cupomResgatar: '500 Erro ao resgatar cupom genérico',
     });

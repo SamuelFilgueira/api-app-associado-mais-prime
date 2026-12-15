@@ -282,6 +282,21 @@ describe('AlloyalApiController — rotas (caracterização de ponta a ponta)', (
       erro: { status: 500, mensagem: 'Erro ao resgatar cupom com código' },
     },
     {
+      nome: 'POST organizations/:id/orders (com código)',
+      metodo: 'post',
+      caminho: '/alloyal/organizations/5/orders?coupon_id=6&code=ABC',
+      comSessao: true,
+      erro: { status: 500, mensagem: 'Erro ao resgatar cupom com código' },
+    },
+    {
+      nome: 'POST organizations/:id/orders (presencial)',
+      metodo: 'post',
+      caminho: '/alloyal/organizations/5/orders',
+      corpo: { coupon_id: '6', confirmation_key: '11222333000144' },
+      comSessao: true,
+      erro: { status: 500, mensagem: 'Erro ao resgatar cupom via QR Code' },
+    },
+    {
       nome: 'GET orders',
       metodo: 'get',
       caminho: '/alloyal/orders',
@@ -679,6 +694,32 @@ describe('AlloyalApiController — rotas (caracterização de ponta a ponta)', (
         metodo: 'GET',
         url: `${API}/organizations/5/orders`,
         params: { coupon_id: 6 },
+      });
+
+      // O app resgata com `POST`: sem `confirmation_key` é o mesmo resgate
+      // com código (o `code` da query não vai para a Alloyal).
+      const comCodigoPorPost = await cliente()
+        .post('/alloyal/organizations/5/orders?coupon_id=6&code=ABC')
+        .set(sessao)
+        .expect(200);
+      expect(comCodigoPorPost.body).toEqual(pedido);
+      expect(http.ultima).toMatchObject({
+        metodo: 'GET',
+        url: `${API}/organizations/5/orders`,
+        params: { coupon_id: 6 },
+      });
+
+      // Com `confirmation_key` (QR Code da loja) é o resgate presencial.
+      const presencial = await cliente()
+        .post('/alloyal/organizations/5/orders')
+        .set(sessao)
+        .send({ coupon_id: '6', confirmation_key: ' 11222333000144 ' })
+        .expect(200);
+      expect(presencial.body).toEqual(pedido);
+      expect(http.ultima).toMatchObject({
+        metodo: 'POST',
+        url: `${API}/organizations/5/orders`,
+        corpo: { coupon_id: 6, confirmation_key: '11222333000144' },
       });
 
       await cliente().get('/alloyal/orders').set(sessao).expect(200);

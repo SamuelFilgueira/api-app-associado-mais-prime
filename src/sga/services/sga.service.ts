@@ -48,8 +48,8 @@ export class SgaService {
     return this.veiculoInfo.consultarVeiculoInfo(chassi, baseOrigin);
   }
 
-  setRevistoria(chassi: string, reinspectionRequired: boolean) {
-    return this.veiculoInfo.setRevistoria(chassi, reinspectionRequired);
+  setRevistoria(userId: number, chassi: string, reinspectionRequired: boolean) {
+    return this.veiculoInfo.setRevistoria(userId, chassi, reinspectionRequired);
   }
 
   buscarDadosAssociadoParaBoleto(

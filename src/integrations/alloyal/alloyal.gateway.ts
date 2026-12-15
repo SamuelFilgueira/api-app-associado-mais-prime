@@ -168,6 +168,17 @@ export abstract class AlloyalGateway {
     params: ParametrosAlloyal,
   ): Promise<unknown>;
 
+  /**
+   * `POST /organizations/:id/orders` — resgate presencial: o corpo leva o
+   * cupom e a `confirmation_key` lida no QR Code da loja.
+   */
+  abstract resgatarCupomPresencial(
+    base: BaseOrigin,
+    sessao: SessaoAlloyal,
+    organizacaoId: number,
+    corpo: unknown,
+  ): Promise<unknown>;
+
   /** `GET /orders` — resgates do usuário. */
   abstract listarPedidos(
     base: BaseOrigin,

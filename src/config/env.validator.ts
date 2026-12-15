@@ -20,6 +20,8 @@ const WARN_IF_MISSING = [
   'M7_WEBHOOK_TOKEN',
   'LOGICA_API_BASE_URL',
   'LOGICA_API_NUMBER',
+  // Sem ele o webhook da Lógica recusa toda chamada (nenhum push de ignição)
+  'LOGICA_WEBHOOK_TOKEN',
   'SOFTRUCK_API_BASE_URL',
   //'PUPPETEER_EXECUTABLE_PATH',
   'suri_baseUrl',

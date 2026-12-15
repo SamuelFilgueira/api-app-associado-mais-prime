@@ -515,6 +515,16 @@ describe('AlloyalClient', () => {
         params: { coupon_id: 6 },
       });
 
+      await client.resgatarCupomPresencial('MAIS_PRIME', sessao, 5, {
+        coupon_id: 6,
+        confirmation_key: '11222333000144',
+      });
+      expect(http.ultima).toMatchObject({
+        metodo: 'POST',
+        url: `${API}/organizations/5/orders`,
+        corpo: { coupon_id: 6, confirmation_key: '11222333000144' },
+      });
+
       await client.resgatarCupom('MAIS_PRIME', sessao, { coupon_id: 6 });
       expect(http.ultima).toMatchObject({
         metodo: 'POST',

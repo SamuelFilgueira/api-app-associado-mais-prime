@@ -43,6 +43,14 @@ na requisição seguinte, em qualquer processo.
 | "Esqueci minha senha" | `POST /api/auth/reset-password` | **Nada cai.** A rota é pública e só pede o CPF; revogar nela deixaria qualquer pessoa derrubar os aparelhos de outra. Como o reset marca `primeiroLogin`, o associado troca a senha temporária no próximo login, e é aí que os outros aparelhos caem |
 
 - As respostas das duas rotas não mudaram.
+- A redefinição pelo painel (ou ADMIN na conta de outro) também **zera as tentativas de login do CPF**
+  (política `autenticacao`: 5 falhas por minuto, 20 por hora). Sem isso, quem pedia o reset depois de
+  errar a senha várias vezes seguia recebendo 429 com a senha certa até a janela vencer — e o app
+  mostrava "senha incorreta". Roda antes de gravar a senha; com o Redis fora a rota responde 503 e nada
+  muda. A troca pelo próprio associado e o "Esqueci minha senha" não mexem no limite.
+- Enquanto bloqueado, o associado recebe no 429 a explicação (tentativas, quanto falta e "entre em
+  contato com o suporte") — ver `docs/OPERACAO_E_DEPLOY.md` §7. O reset pelo painel não passa por
+  esses limites: funciona na hora, com o login ou a recuperação de senha do associado bloqueados.
 - A revogação roda **antes** de gravar a senha nova: se falhar, a senha não muda e o erro volta ao
   chamador (pode repetir). Senha inválida (400), conta inexistente (404) ou conta de outro (403) não
   derrubam nada.

@@ -37,6 +37,7 @@ export class PostosController {
       body.chassi,
       pageNumber,
       baseOrigin,
+      { tipoCombustivel: body.tipoCombustivel, ordenacao: body.ordenacao },
     );
   }
 }

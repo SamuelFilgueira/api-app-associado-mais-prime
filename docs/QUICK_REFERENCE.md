@@ -42,7 +42,7 @@ Authorization: Bearer <token>
 
 ### 3. Trocar Senha
 ```http
-PATCH /api/associado/password
+PATCH /api/associado/:id/password
 Authorization: Bearer <token>
 Content-Type: application/json
 

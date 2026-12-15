@@ -13,6 +13,13 @@
  * móveis colocam muitos aparelhos atrás do mesmo endereço.
  */
 
+import {
+  BLOQUEIO_LOGIN_APP,
+  BLOQUEIO_PRIMEIRO_ACESSO,
+  BLOQUEIO_RECUPERACAO_DE_SENHA,
+  BloqueioDaConta,
+} from 'src/infra/rate-limit/rate-limit.mensagens';
+
 /** De onde sai o valor que identifica o alvo da requisição (CPF, chassi...). */
 export interface FonteDeValor {
   corpo?: string;
@@ -55,6 +62,11 @@ export interface PoliticaDeLimite {
   simultaneos?: number;
   /** Identificador padrão da política; a rota pode trocar no decorator. */
   identificador?: FonteDeValor;
+  /**
+   * Mensagem do 429 quando a janela da conta (`identificador`) estoura; a
+   * rota pode trocar no decorator. Sem ela, vale a mensagem genérica.
+   */
+  bloqueio?: BloqueioDaConta;
 }
 
 const MINUTO = 60;
@@ -72,6 +84,7 @@ export const POLITICAS_DE_LIMITE = {
     redisFora: 'memoria',
     modo: 'aplicar',
     identificador: { corpo: 'cpf', digitos: true },
+    bloqueio: BLOQUEIO_LOGIN_APP,
   },
   /**
    * Login na Alloyal. Mais folgado: o app tenta entrar, falha, realinha a
@@ -96,6 +109,7 @@ export const POLITICAS_DE_LIMITE = {
     redisFora: 'memoria',
     modo: 'aplicar',
     identificador: { corpo: 'cpf', digitos: true },
+    bloqueio: BLOQUEIO_RECUPERACAO_DE_SENHA,
   },
   /**
    * Primeiro acesso (só com o CPF, por regra da associação). O limite por IP
@@ -111,6 +125,7 @@ export const POLITICAS_DE_LIMITE = {
     redisFora: 'memoria',
     modo: 'aplicar',
     identificador: { corpo: 'cpf', digitos: true },
+    bloqueio: BLOQUEIO_PRIMEIRO_ACESSO,
   },
   /** Padrão das rotas autenticadas. */
   leitura: {

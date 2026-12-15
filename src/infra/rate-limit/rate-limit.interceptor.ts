@@ -26,6 +26,17 @@ import {
   MetadadoDoLimite,
 } from 'src/infra/rate-limit/limite-de-taxa.decorator';
 import {
+  SEM_BASE,
+  alvoDoIdentificador,
+  chaveDeLimite,
+  normalizarIdentificador,
+} from 'src/infra/rate-limit/rate-limit.chaves';
+import {
+  BloqueioDaConta,
+  MENSAGEM_GENERICA_DE_LIMITE,
+  esperaPorExtenso,
+} from 'src/infra/rate-limit/rate-limit.mensagens';
+import {
   FonteDeValor,
   JanelaDeLimite,
   NomeDaPolitica,
@@ -91,9 +102,11 @@ export class RateLimitInterceptor implements NestInterceptor {
     );
     const chaves = this.resolverChaves(nome, politica, req, identificador);
     const res = context.switchToHttp().getResponse<Response>();
+    const bloqueio: BloqueioDaConta | undefined =
+      meta?.bloqueio ?? politica.bloqueio;
 
     return from(this.verificar(nome, politica, chaves, req)).pipe(
-      mergeMap(({ bloqueadoPorMs, liberarVaga }) => {
+      mergeMap(({ bloqueadoPorMs, limiteDaConta, liberarVaga }) => {
         if (bloqueadoPorMs !== null) {
           metricas.rateLimit.inc({
             politica: nome,
@@ -103,15 +116,24 @@ export class RateLimitInterceptor implements NestInterceptor {
             void liberarVaga();
             const segundos = Math.max(1, Math.ceil(bloqueadoPorMs / 1000));
             res.setHeader('Retry-After', String(segundos));
+            // Foi a janela da conta que estourou e a rota tem texto próprio:
+            // a mensagem explica o bloqueio a quem está na tela. `code` e
+            // `retryAfter` seguem iguais; `bloqueio` é campo novo, opcional.
+            const daConta = bloqueio && limiteDaConta !== null;
             return throwError(
               () =>
                 new HttpException(
                   {
                     statusCode: HttpStatus.TOO_MANY_REQUESTS,
-                    message:
-                      'Muitas requisições. Aguarde um instante e tente novamente.',
+                    message: daConta
+                      ? bloqueio.mensagem({
+                          limite: limiteDaConta,
+                          espera: esperaPorExtenso(segundos),
+                        })
+                      : MENSAGEM_GENERICA_DE_LIMITE,
                     code: 'LIMITE_DE_REQUISICOES',
                     retryAfter: segundos,
+                    ...(daConta ? { bloqueio: bloqueio.motivo } : {}),
                   },
                   HttpStatus.TOO_MANY_REQUESTS,
                 ),
@@ -142,7 +164,7 @@ export class RateLimitInterceptor implements NestInterceptor {
   ): ChaveResolvida[] {
     const usuario = req.user?.userId != null ? String(req.user.userId) : null;
     const ip = req.ip ?? req.socket?.remoteAddress ?? 'sem-ip';
-    const base = req.user?.baseOrigin ?? '-';
+    const base = req.user?.baseOrigin ?? SEM_BASE;
     const chaves: ChaveResolvida[] = [];
 
     politica.janelas.forEach((janela, indice) => {
@@ -160,14 +182,14 @@ export class RateLimitInterceptor implements NestInterceptor {
         case 'identificador':
           // Sem identificador (corpo malformado) a validação do DTO recusa a
           // requisição; aqui só não há o que contar por conta.
-          alvo = identificador ? `id:${identificador}` : null;
+          alvo = identificador ? alvoDoIdentificador(identificador) : null;
           break;
         case 'usuario_identificador':
           alvo = `${usuario ? `u:${usuario}` : `ip:${ip}`}:${identificador ?? '-'}`;
           break;
       }
       if (alvo) {
-        chaves.push({ janela, chave: `rl:${base}:${nome}:${indice}:${alvo}` });
+        chaves.push({ janela, chave: chaveDeLimite(base, nome, indice, alvo) });
       }
     });
     return chaves;
@@ -184,11 +206,15 @@ export class RateLimitInterceptor implements NestInterceptor {
     req: RequisicaoComUsuario,
   ): Promise<{
     bloqueadoPorMs: number | null;
+    /** Limite da janela da conta que mais demora a liberar; `null` se nenhuma estourou. */
+    limiteDaConta: number | null;
     liberarVaga: () => Promise<void>;
   }> {
     const semVaga = async (): Promise<void> => {};
     const contar = politica.contar === 'todas';
     let bloqueadoPorMs: number | null = null;
+    let limiteDaConta: number | null = null;
+    let esperaDaContaMs = -1;
 
     for (const { janela, chave } of chaves) {
       const resultado = await this.consumir(
@@ -205,15 +231,23 @@ export class RateLimitInterceptor implements NestInterceptor {
         : resultado.total >= janela.limite;
       if (estourou) {
         bloqueadoPorMs = Math.max(bloqueadoPorMs ?? 0, resultado.restanteMs);
+        if (
+          janela.chave === 'identificador' &&
+          resultado.restanteMs > esperaDaContaMs
+        ) {
+          esperaDaContaMs = resultado.restanteMs;
+          limiteDaConta = janela.limite;
+        }
       }
     }
 
     if (bloqueadoPorMs !== null || !politica.simultaneos) {
-      return { bloqueadoPorMs, liberarVaga: semVaga };
+      return { bloqueadoPorMs, limiteDaConta, liberarVaga: semVaga };
     }
 
     const usuario = req.user?.userId;
-    if (usuario == null) return { bloqueadoPorMs, liberarVaga: semVaga };
+    if (usuario == null)
+      return { bloqueadoPorMs, limiteDaConta, liberarVaga: semVaga };
 
     const chaveVaga = `rl:sim:${nome}:${usuario}`;
     try {
@@ -223,14 +257,14 @@ export class RateLimitInterceptor implements NestInterceptor {
       );
       const liberarVaga = () => this.limitador.liberarVaga(chaveVaga);
       if (emCurso > politica.simultaneos) {
-        return { bloqueadoPorMs: 5_000, liberarVaga };
+        return { bloqueadoPorMs: 5_000, limiteDaConta, liberarVaga };
       }
-      return { bloqueadoPorMs: null, liberarVaga };
+      return { bloqueadoPorMs: null, limiteDaConta, liberarVaga };
     } catch (erro) {
       // Sem Redis não há como contar simultâneos entre réplicas; o teto
       // global de PDFs é o semáforo do processo que renderiza.
       this.limitador.avisarRedisFora(erro);
-      return { bloqueadoPorMs: null, liberarVaga: semVaga };
+      return { bloqueadoPorMs: null, limiteDaConta, liberarVaga: semVaga };
     }
   }
 
@@ -286,11 +320,5 @@ function lerValor(
         ? req.query?.[fonte.query]
         : undefined;
 
-  if (typeof bruto !== 'string' && typeof bruto !== 'number') return null;
-  const texto = String(bruto).trim();
-  const valor = fonte.digitos
-    ? texto.replace(/\D/g, '')
-    : texto.toLowerCase().replace(/[^a-z0-9@._-]/g, '');
-  // Teto de tamanho: o valor vira parte de uma chave do Redis.
-  return valor ? valor.slice(0, 80) : null;
+  return normalizarIdentificador(bruto, fonte);
 }

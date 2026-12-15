@@ -106,6 +106,16 @@ No instante do deploy existem jobs enfileirados pela versão antiga. Os processo
 os payloads antigos (sem `baseOrigin`, sem `_meta`): a base é lida do banco, como antes. Os jobs
 repetíveis de verificação de boleto criados pela versão antiga seguem rodando até encerrarem.
 
+### Webhook da Lógica (migration `20261211120000`)
+
+A migration `20261211120000_logica_telemetria` só cria a tabela `LogicaTelemetria`. Nenhuma tabela
+existente é alterada: os eventos da Lógica entram em `VehicleWebhookEvent` com `provider = 'LOGICA'`,
+sem coluna nova. Voltar o código depois dela é seguro — a versão anterior ignora a tabela e as linhas
+`LOGICA`.
+
+Para ligar o recurso: defina `LOGICA_WEBHOOK_TOKEN`, aplique a migration, suba a API e só então troque a
+URL dos alertas na Lógica. Passo a passo em `docs/RASTREAMENTO_WEBHOOK_LOGICA.md`.
+
 ## 2. Papéis de processo
 
 A mesma imagem roda em quatro modos, escolhidos por `APP_ROLE`:
@@ -204,6 +214,8 @@ no deploy padrão. As que merecem atenção:
 | `HINOVA_CACHE_*`, `HINOVA_ORCAMENTO_POR_MINUTO` | Padrões servem; ver seção 8 |
 | `ALLOYAL_CACHE_*_SEG` | Cache do catálogo do clube (categorias 6 h, destaques 3 h, organizações 1 h). `0` desliga sem deploy |
 | `RETENCAO_*` | Expurgo de tabelas de negócio é **desligado** por padrão (seção 10) |
+| `LOGICA_WEBHOOK_TOKEN` | Segredo do webhook da Lógica (o mesmo do campo "Autenticação" de cada alerta). Sem ela a rota recusa toda chamada. `openssl rand -hex 32` |
+| `LOGICA_WEBHOOK_CABECALHO` | Opcional. Cabeçalho em que a Lógica manda o segredo; padrão `authorization` |
 
 `ADMIN_PANEL_TOKEN` passou a proteger `POST /api/auth/register` e `POST /api/rastreamento/renovar-token`
 (header `x-admin-token`).
@@ -258,6 +270,35 @@ de alguns dias olhando a métrica, ajuste os números e ligue `RATE_LIMIT_ENFORC
 
 Com o Redis fora, as políticas de abuso continuam valendo por processo (contagem em memória) e as
 demais liberam.
+
+Login bloqueado por tentativas (`autenticacao`: 5 falhas por minuto ou 20 por hora, por CPF; a janela
+começa na primeira falha): a tentativa bloqueada responde 429 **sem** gravar `LOGIN_FALHOU` em
+`AcessoContaLog`. O app 1.3.0 mostra "Credenciais incorretas" para qualquer falha de login; as versões
+seguintes mostram a `message` do 429. Redefinir a senha pelo painel já libera o CPF. Para conferir ou
+liberar à mão:
+
+```bash
+redis-cli --scan --pattern 'rl:-:autenticacao:*:id:<cpf>'
+redis-cli del 'rl:-:autenticacao:0:id:<cpf>' 'rl:-:autenticacao:1:id:<cpf>'
+```
+
+Quando a janela que estourou é a da conta (CPF do login, e-mail do painel, CPF da recuperação de senha
+e do primeiro acesso), o 429 explica o bloqueio a quem está na tela e traz o campo `bloqueio`:
+
+```json
+{
+  "statusCode": 429,
+  "message": "Após 5 tentativas incorretas, seu acesso foi bloqueado temporariamente. Tente novamente em 1 minuto. Para redefinir a senha agora, entre em contato com o suporte.",
+  "code": "LIMITE_DE_REQUISICOES",
+  "retryAfter": 60,
+  "bloqueio": "LOGIN_BLOQUEADO"
+}
+```
+
+`bloqueio`: `LOGIN_BLOQUEADO`, `LOGIN_PAINEL_BLOQUEADO`, `RECUPERACAO_DE_SENHA_BLOQUEADA` ou
+`PRIMEIRO_ACESSO_BLOQUEADO` (textos em `src/infra/rate-limit/rate-limit.mensagens.ts`). `statusCode`,
+`code`, `retryAfter` e o header `Retry-After` não mudaram; bloqueio por IP ou por usuário segue com a
+mensagem genérica e sem o campo.
 
 ## 8. Hinova (SGA)
 

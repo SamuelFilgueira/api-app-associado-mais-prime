@@ -68,7 +68,9 @@ O módulo foi quebrado em casos de uso (`services/reinspection-*.service.ts`), c
 
 **Posse.** As rotas do app (`POST /reinspection`, `POST /:id/photos`, `POST /:id/submit`, `GET/PATCH
 /status`, `GET /rejected-photos`, `PATCH /finalizar`, `PATCH /photos/:photoId/resend`) só atendem o dono
-do veículo; token ADMIN (painel) é isento. `PATCH /sga/set-revistoria` segue sem posse.
+do veículo; token ADMIN (painel) é isento. `PATCH /sga/set-revistoria` só altera veículo do próprio
+usuário do token (chassi de outra conta responde o mesmo 404 de chassi inexistente) — ver
+`docs/APP_CONTRATO_2026-12.md`.
 
 **Transições validadas.** `Reinspection.status` é gravado em um ponto só
 (`ReinspectionRepository.transicionar`, `UPDATE ... WHERE status IN (...)`), pela tabela de

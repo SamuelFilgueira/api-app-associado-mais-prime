@@ -246,6 +246,22 @@ export class AlloyalClient extends AlloyalGateway {
     );
   }
 
+  resgatarCupomPresencial(
+    base: BaseOrigin,
+    sessao: SessaoAlloyal,
+    organizacaoId: number,
+    corpo: unknown,
+  ): Promise<unknown> {
+    return this.http.comSessao(
+      'cupom_resgatar_presencial',
+      base,
+      sessao,
+      `/organizations/${organizacaoId}/orders`,
+      'json',
+      { metodo: 'POST', corpo },
+    );
+  }
+
   listarPedidos(base: BaseOrigin, sessao: SessaoAlloyal): Promise<unknown> {
     return this.http.comSessao('pedidos', base, sessao, '/orders', 'json');
   }

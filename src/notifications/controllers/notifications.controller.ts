@@ -38,6 +38,8 @@ import { MarketingAgendamentoService } from 'src/notifications/services/marketin
 import { PopupAuditService } from 'src/notifications/services/popup-audit.service';
 import { LIMITE_IMAGEM } from 'src/infra/storage/limites-de-upload';
 import { PushDisparoConsultaService } from 'src/notifications/services/push-disparo-consulta.service';
+import { PushTokenService } from 'src/notifications/services/push-token.service';
+import { SomenteAssociadoGuard } from 'src/infra/guards/somente-associado.guard';
 
 @Controller('notifications')
 export class NotificationsController {
@@ -56,6 +58,7 @@ export class NotificationsController {
     private readonly marketingAgendamentoService: MarketingAgendamentoService,
     private readonly popupAuditService: PopupAuditService,
     private readonly disparos: PushDisparoConsultaService,
+    private readonly tokens: PushTokenService,
   ) {}
 
   /**
@@ -124,6 +127,21 @@ export class NotificationsController {
       req.user.userId,
       dto.expoPushToken,
     );
+  }
+
+  /**
+   * POST /notifications/unregister-token
+   * O app chama ao sair (logout): a conta deixa de receber push neste
+   * aparelho. Só apaga se o token informado ainda for o da conta.
+   */
+  @UseGuards(JwtAuthGuard, SomenteAssociadoGuard)
+  @Post('unregister-token')
+  @HttpCode(HttpStatus.OK)
+  unregisterExpoPushToken(
+    @Body() dto: RegisterExpoTokenDto,
+    @Request() req: any,
+  ) {
+    return this.tokens.remover(Number(req.user.userId), dto.expoPushToken);
   }
 
   /**

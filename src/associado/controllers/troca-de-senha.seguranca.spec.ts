@@ -21,6 +21,7 @@ import {
 } from 'src/infra/auth/testing/jwt-de-teste';
 import { CacheService } from 'src/infra/cache/cache.service';
 import { AllExceptionsFilter } from 'src/infra/filters/all-exceptions.filter';
+import { LimitadorService } from 'src/infra/rate-limit/limitador.service';
 import { RedisEmMemoria } from 'src/infra/redis/testing/redis-em-memoria';
 import { FileUploadService } from 'src/infra/storage/file-upload.service';
 
@@ -73,7 +74,8 @@ describe('PATCH /associado/:id/password — revogação dos logins', () => {
     prisma.userPasswordChangeLog.create.mockResolvedValue({});
 
     banco = new SessoesEmMemoria();
-    const cache = new CacheService(new RedisEmMemoria().comoRedis());
+    const redis = new RedisEmMemoria().comoRedis();
+    const cache = new CacheService(redis);
     abrir = new AbrirSessaoService(banco.comoRepositorio(), cache);
 
     const modulo = await Test.createTestingModule({
@@ -84,6 +86,7 @@ describe('PATCH /associado/:id/password — revogação dos logins', () => {
         { provide: PrismaService, useValue: prisma },
         { provide: SessaoLoginRepository, useValue: banco.comoRepositorio() },
         { provide: CacheService, useValue: cache },
+        { provide: LimitadorService, useValue: new LimitadorService(redis) },
         // Verificação de sessão REAL (sobrescreve a do apoio de teste).
         VerificarSessaoService,
         EncerrarSessaoService,

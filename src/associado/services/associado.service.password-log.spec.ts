@@ -1,5 +1,6 @@
 import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { AssociadoService } from 'src/associado/services/associado.service';
+import { InfraError } from 'src/shared/erros/erros';
 
 jest.mock('bcrypt', () => ({
   hash: jest.fn().mockResolvedValue('hash-novo'),
@@ -19,6 +20,7 @@ describe('AssociadoService.changePassword — auditoria', () => {
   };
   let service: AssociadoService;
   let sessoes: { aposTrocaDeSenha: jest.Mock };
+  let limitador: { zerar: jest.Mock };
 
   beforeEach(() => {
     prisma = {
@@ -31,12 +33,14 @@ describe('AssociadoService.changePassword — auditoria', () => {
     sessoes = {
       aposTrocaDeSenha: jest.fn().mockResolvedValue({ encerradas: 0 }),
     };
+    limitador = { zerar: jest.fn().mockResolvedValue(0) };
     service = new AssociadoService(
       prisma as never,
       {} as never,
       {} as never,
       {} as never,
       sessoes as never,
+      limitador as never,
     );
   });
 
@@ -163,6 +167,58 @@ describe('AssociadoService.changePassword — auditoria', () => {
         message: 'Senha alterada com sucesso',
         primeiroLogin: false,
       });
+    });
+  });
+
+  describe('bloqueio por tentativas de login', () => {
+    const CHAVES_DO_CPF = [
+      'rl:-:autenticacao:0:id:12345678901',
+      'rl:-:autenticacao:1:id:12345678901',
+    ];
+
+    it('reset pelo painel zera as tentativas do CPF ANTES de gravar a senha', async () => {
+      await service.changePassword(10, 'novaSenha', {
+        userId: 7,
+        adminRole: 'COBRANCA',
+      });
+
+      expect(limitador.zerar).toHaveBeenCalledWith(CHAVES_DO_CPF);
+      expect(limitador.zerar.mock.invocationCallOrder[0]).toBeLessThan(
+        prisma.user.update.mock.invocationCallOrder[0],
+      );
+    });
+
+    it('ADMIN legado do app (outra conta) também libera', async () => {
+      await service.changePassword(10, 'novaSenha', { userId: 99 });
+
+      expect(limitador.zerar).toHaveBeenCalledWith(CHAVES_DO_CPF);
+    });
+
+    it('troca pelo próprio associado não mexe no limite', async () => {
+      await service.changePassword(10, 'novaSenha', { userId: 10 });
+
+      expect(limitador.zerar).not.toHaveBeenCalled();
+    });
+
+    it('Redis fora: 503, a senha NÃO muda e nenhuma sessão cai', async () => {
+      limitador.zerar.mockRejectedValue(new Error('Connection is closed.'));
+
+      const erro = await service
+        .changePassword(10, 'novaSenha', { userId: 7, adminRole: 'ADMIN' })
+        .catch((e: unknown) => e);
+
+      expect(erro).toBeInstanceOf(InfraError);
+      expect((erro as InfraError).code).toBe('INFRA_REDIS_INDISPONIVEL');
+      expect(sessoes.aposTrocaDeSenha).not.toHaveBeenCalled();
+      expect(prisma.user.update).not.toHaveBeenCalled();
+      expect(prisma.userPasswordChangeLog.create).not.toHaveBeenCalled();
+    });
+
+    it('senha inválida: nada é liberado', async () => {
+      await expect(
+        service.changePassword(10, '123', { userId: 7, adminRole: 'ADMIN' }),
+      ).rejects.toBeInstanceOf(BadRequestException);
+      expect(limitador.zerar).not.toHaveBeenCalled();
     });
   });
 });

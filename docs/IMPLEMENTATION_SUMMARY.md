@@ -26,7 +26,7 @@ Todas as alterações necessárias para implementar o fluxo de primeiro acesso c
 
 ### 3. [src/associado/associado.controller.ts](../src/associado/associado.controller.ts)
 
-**Endpoint `PATCH /associado/password`**:
+**Endpoint `PATCH /associado/:id/password`**:
 - ✅ Corrigido type assertion para evitar erro TypeScript
 - ✅ Mantém apenas `JwtAuthGuard` (sem `PrimeiroLoginGuard`)
 
@@ -82,7 +82,7 @@ Guia de uso do `PrimeiroLoginGuard` incluindo:
    ↓
 7. Frontend redireciona para tela de troca de senha
    ↓
-8. Usuário define nova senha → PATCH /associado/password
+8. Usuário define nova senha → PATCH /associado/:id/password
    ↓
 9. Backend valida senha, atualiza e define primeiroLogin = false
    ↓
@@ -129,7 +129,7 @@ export class EconomiaController {
 - `POST /auth/login`
 - `POST /auth/register`
 - `POST /associado/primeiro-acesso`
-- `PATCH /associado/password` ← **CRÍTICO**
+- `PATCH /associado/:id/password` ← **CRÍTICO**
 - `GET /auth/me`
 
 ## 🧪 Testes Sugeridos

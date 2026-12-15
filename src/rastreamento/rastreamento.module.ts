@@ -4,6 +4,7 @@ import { M7Module } from 'src/rastreamento/m7/m7.module';
 import { LogicaModule } from 'src/rastreamento/logica/logica.module';
 import { SoftruckModule } from 'src/rastreamento/softruck/softruck.module';
 import { RastreamentoController } from 'src/rastreamento/controllers/rastreamento.controller';
+import { RastreamentoLogicaController } from 'src/rastreamento/controllers/rastreamento-logica.controller';
 import { RastreamentoService } from 'src/rastreamento/services/rastreamento.service';
 import { ConsultarPosicaoService } from 'src/rastreamento/services/consultar-posicao.service';
 import { ComandosVeiculoService } from 'src/rastreamento/services/comandos-veiculo.service';
@@ -12,6 +13,11 @@ import { ConsultasPorProvedorService } from 'src/rastreamento/services/consultas
 import { VeiculoRastreamentoRepository } from 'src/rastreamento/repositories/veiculo-rastreamento.repository';
 import { EventoWebhookRepository } from 'src/rastreamento/repositories/evento-webhook.repository';
 import { WebhookProcessor } from 'src/rastreamento/processors/webhook.processor';
+import { ComandoIgnicaoLogicaService } from 'src/rastreamento/services/comando-ignicao-logica.service';
+import { ProcessarWebhookLogicaService } from 'src/rastreamento/services/processar-webhook-logica.service';
+import { EventoLogicaRepository } from 'src/rastreamento/repositories/evento-logica.repository';
+import { LogicaTelemetriaRepository } from 'src/rastreamento/repositories/logica-telemetria.repository';
+import { WebhookLogicaProcessor } from 'src/rastreamento/processors/webhook-logica.processor';
 import {
   PROVEDORES_DE_RASTREAMENTO,
   ProvedorDeRastreamento,
@@ -25,6 +31,10 @@ import { paraPapel } from 'src/queue/queue.module';
  * Orquestração de rastreamento: posição unificada, comandos de veículo e
  * webhook da M7. Cada provedor é um submódulo próprio com exports explícitos.
  *
+ * O alerta de ignição da Lógica (webhook próprio, fila própria e as rotas
+ * `ignicao-logica`) fica em controller, casos de uso e processor separados
+ * dos da M7.
+ *
  * REGISTRO DE PROVEDORES: a lista abaixo é o único lugar que enumera os
  * provedores de posição. A ordem é a de desempate quando duas posições têm o
  * mesmo instante. Provedor novo entra aqui (e no `imports`) — o orquestrador
@@ -32,7 +42,7 @@ import { paraPapel } from 'src/queue/queue.module';
  */
 @Module({
   imports: [NotificationsModule, M7Module, LogicaModule, SoftruckModule],
-  controllers: [RastreamentoController],
+  controllers: [RastreamentoController, RastreamentoLogicaController],
   providers: [
     {
       provide: PROVEDORES_DE_RASTREAMENTO,
@@ -48,7 +58,12 @@ import { paraPapel } from 'src/queue/queue.module';
     ProcessarWebhookM7Service,
     ConsultasPorProvedorService,
     RastreamentoService,
-    ...paraPapel('worker', [WebhookProcessor]),
+    // Alerta de ignição da Lógica
+    EventoLogicaRepository,
+    LogicaTelemetriaRepository,
+    ProcessarWebhookLogicaService,
+    ComandoIgnicaoLogicaService,
+    ...paraPapel('worker', [WebhookProcessor, WebhookLogicaProcessor]),
   ],
 })
 export class RastreamentoModule {}

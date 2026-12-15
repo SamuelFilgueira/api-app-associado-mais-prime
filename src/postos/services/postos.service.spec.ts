@@ -95,6 +95,50 @@ describe('PostosService — buscarPostos()', () => {
     });
   });
 
+  it('filtro e ordenação do app valem sobre a lista inteira, antes da paginação, e o cache é o mesmo', async () => {
+    const comPreco = (id: number, clubgas: string, titulo = 'GASOLINA') => ({
+      ...posto(id),
+      precoCombustivel: [{ titulo, precoClubGas: clubgas, precoBomba: '7.00' }],
+    });
+    clubgasClient.obterPostosMapa.mockResolvedValue({
+      result: [
+        comPreco(1, '6.50'),
+        comPreco(2, '6.10', 'ETANOL'),
+        comPreco(3, '5.90'),
+        comPreco(4, '6.20'),
+        comPreco(5, '6.00'),
+        comPreco(6, '5.80'),
+        comPreco(7, '6.40'),
+      ],
+      pagination: { totalElements: 7 },
+    });
+
+    const filtrada = await service.buscarPostos(
+      -22.9068,
+      -43.1729,
+      42,
+      'CHASSI1',
+      1,
+      'MAIS_PRIME',
+      { tipoCombustivel: 'gasolina', ordenacao: 'preco' },
+    );
+    const semFiltro = await buscar(1);
+
+    // O posto de etanol sai; a página 1 traz os 5 mais baratos dos 6.
+    expect(filtrada.pagination).toMatchObject({
+      totalElements: 6,
+      totalPages: 2,
+    });
+    expect(filtrada.result.map((p) => (p as { id: number }).id)).toEqual([
+      6, 3, 5, 4, 7,
+    ]);
+    // Sem filtro, a mesma busca devolve a ordem do Clubgas — sem nova consulta.
+    expect(semFiltro.result.map((p) => (p as { id: number }).id)).toEqual([
+      1, 2, 3, 4, 5,
+    ]);
+    expect(clubgasClient.obterPostosMapa).toHaveBeenCalledTimes(1);
+  });
+
   it('sem página informada, devolve a primeira', async () => {
     const resposta = await buscar(undefined);
 

@@ -105,15 +105,21 @@ describe('NotificationsModule — papel do processo (APP_ROLE)', () => {
     },
   );
 
-  it('só a fachada é exportada para os outros módulos', () => {
+  // A fachada não recebe método novo: caso de uso novo que outro módulo
+  // precisa (alerta de ignição da Lógica, usado pelo rastreamento) é
+  // exportado à parte. Nada além disso sai do módulo.
+  it('só a fachada e o alerta de ignição são exportados para os outros módulos', () => {
     definirPapel('all');
     const { NotificationsModule } =
       require('src/notifications/notifications.module') as ModuloNotificacoes;
     const { NotificationsService } =
       require('src/notifications/services/notifications.service') as typeof import('src/notifications/services/notifications.service');
+    const { AlertaIgnicaoService } =
+      require('src/notifications/services/alerta-ignicao.service') as typeof import('src/notifications/services/alerta-ignicao.service');
 
     expect(Reflect.getMetadata('exports', NotificationsModule)).toEqual([
       NotificationsService,
+      AlertaIgnicaoService,
     ]);
   });
 });

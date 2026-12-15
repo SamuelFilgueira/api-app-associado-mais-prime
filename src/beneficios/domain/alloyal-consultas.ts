@@ -105,3 +105,17 @@ export function paramsDeCuponsDaFilial(page?: string): Parametros {
 export function cupomDoResgate(couponId: string): { coupon_id: number } {
   return { coupon_id: Number(couponId) };
 }
+
+/**
+ * Corpo do resgate presencial: o cupom e a chave lida no QR Code da loja
+ * (o CNPJ da filial), sem espaços nas pontas.
+ */
+export function corpoDoResgatePresencial(
+  couponId: string,
+  chaveDeConfirmacao: string,
+): { coupon_id: number; confirmation_key: string } {
+  return {
+    coupon_id: Number(couponId),
+    confirmation_key: chaveDeConfirmacao.trim(),
+  };
+}

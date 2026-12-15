@@ -251,7 +251,10 @@ model Notification {
 - `GET /notifications/user/:userId` - Todas as notificações
 - `PATCH /notifications/:id/read` - Marcar como lida
 - `PATCH /notifications/user/:userId/read-all` - Marcar todas como lidas
-- `DELETE /notifications/:id` - Deletar notificação
+- `PATCH /notifications/:notificationId` - Apagar notificação (marca como apagada; não existe `DELETE`)
+- `PATCH /notifications/user/:userId/delete-all` - Apagar todas
+- `POST /notifications/register-token` - Registrar o token de push do aparelho na conta
+- `POST /notifications/unregister-token` - Tirar o token de push da conta (saída do app)
 - `POST /notifications/test` - Teste (sem auth)
 
 ---

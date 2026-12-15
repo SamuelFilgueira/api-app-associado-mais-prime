@@ -8,6 +8,11 @@ import { SgaVeiculo } from 'src/sga/domain/veiculo-sga';
  *
  * Quem chama garante que a lista é a de um 2xx válido — sincronizar com uma
  * lista vazia por engano desativa todos os veículos do usuário.
+ *
+ * `reinspectionRequired` (o veículo exige revistoria) é gravado aqui, com a
+ * regra da base aplicada por quem chama: o servidor não depende do app para
+ * manter o indicador. `PATCH /sga/set-revistoria` continua existindo para as
+ * versões do app que ainda o chamam, e só alcança veículo do próprio usuário.
  */
 @Injectable()
 export class VeiculosSincronizacaoService {
@@ -17,6 +22,7 @@ export class VeiculosSincronizacaoService {
     userId: number,
     veiculos: SgaVeiculo[],
     agora: Date = new Date(),
+    exigeRevistoria?: (veiculo: SgaVeiculo) => boolean,
   ): Promise<void> {
     const chassis = new Set<string>();
 
@@ -28,6 +34,9 @@ export class VeiculosSincronizacaoService {
         externalVehicleCode: v.codigo_veiculo ? String(v.codigo_veiculo) : null,
         isActive: true,
         lastSyncAt: agora,
+        ...(exigeRevistoria
+          ? { reinspectionRequired: exigeRevistoria(v) }
+          : {}),
       };
       await this.prisma.userVehicle.upsert({
         where: { userId_chassi: { userId, chassi: v.chassi } },
@@ -47,13 +56,18 @@ export class VeiculosSincronizacaoService {
     });
   }
 
-  /** Marca (ou desmarca) a exigência de revistoria nos veículos do chassi. */
+  /**
+   * Marca (ou desmarca) a exigência de revistoria no veículo do usuário.
+   * O `userId` no `WHERE` é a checagem de posse: chassi de outra conta não
+   * é alterado (devolve 0, como chassi inexistente).
+   */
   async marcarRevistoria(
+    userId: number,
     chassi: string,
     reinspectionRequired: boolean,
   ): Promise<number> {
     const { count } = await this.prisma.userVehicle.updateMany({
-      where: { chassi },
+      where: { userId, chassi },
       data: { reinspectionRequired },
     });
     return count;

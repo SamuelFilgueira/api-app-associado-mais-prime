@@ -7,11 +7,15 @@ import { PdfRenderer } from 'src/infra/pdf/pdf-renderer';
 import { TravaService } from 'src/infra/redis/trava.service';
 import { VendorSessionStore } from 'src/integrations/core/vendor-session.store';
 import { NotificationsModule } from 'src/notifications/notifications.module';
+import { AlertaIgnicaoService } from 'src/notifications/services/alerta-ignicao.service';
 import { NotificationsService } from 'src/notifications/services/notifications.service';
 import { FilaDeMortosService } from 'src/queue/fila-de-mortos.service';
+import { ProdutorDeFilas } from 'src/queue/produtor-de-filas.service';
 import { WEBHOOK_QUEUE } from 'src/queue/queue.module';
+import { RastreamentoLogicaController } from 'src/rastreamento/controllers/rastreamento-logica.controller';
 import { RastreamentoController } from 'src/rastreamento/controllers/rastreamento.controller';
 import { M7AuthService } from 'src/rastreamento/m7/services/m7-auth.service';
+import { WebhookLogicaProcessor } from 'src/rastreamento/processors/webhook-logica.processor';
 import { WebhookProcessor } from 'src/rastreamento/processors/webhook.processor';
 import {
   PROVEDORES_DE_RASTREAMENTO,
@@ -39,6 +43,7 @@ import { TokenResolverService } from 'src/shared/token-resolver.service';
     { provide: TravaService, useValue: {} },
     { provide: PdfRenderer, useValue: {} },
     { provide: FilaDeMortosService, useValue: {} },
+    { provide: ProdutorDeFilas, useValue: {} },
     { provide: getQueueToken(WEBHOOK_QUEUE), useValue: {} },
     TenantCredentialsRegistry,
     TokenResolverService,
@@ -50,6 +55,7 @@ import { TokenResolverService } from 'src/shared/token-resolver.service';
     TravaService,
     PdfRenderer,
     FilaDeMortosService,
+    ProdutorDeFilas,
     getQueueToken(WEBHOOK_QUEUE),
     TenantCredentialsRegistry,
     TokenResolverService,
@@ -58,8 +64,11 @@ import { TokenResolverService } from 'src/shared/token-resolver.service';
 class GlobaisDeTeste {}
 
 @Module({
-  providers: [{ provide: NotificationsService, useValue: {} }],
-  exports: [NotificationsService],
+  providers: [
+    { provide: NotificationsService, useValue: {} },
+    { provide: AlertaIgnicaoService, useValue: {} },
+  ],
+  exports: [NotificationsService, AlertaIgnicaoService],
 })
 class NotificacoesDeTeste {}
 
@@ -89,6 +98,15 @@ describe('RastreamentoModule — montagem', () => {
       RastreamentoController,
     );
     expect(modulo.get(WebhookProcessor)).toBeInstanceOf(WebhookProcessor);
+  });
+
+  it('o alerta de ignição da Lógica tem controller e processor próprios', () => {
+    expect(modulo.get(RastreamentoLogicaController)).toBeInstanceOf(
+      RastreamentoLogicaController,
+    );
+    expect(modulo.get(WebhookLogicaProcessor)).toBeInstanceOf(
+      WebhookLogicaProcessor,
+    );
   });
 
   it('o registro traz os três provedores, na ordem de desempate', () => {

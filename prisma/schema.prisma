@@ -45,6 +45,8 @@ model user {
 
   /// Seleção de destinatários por base (push em massa, régua de boletos).
   @@index([baseOrigin, isActive], map: "User_baseOrigin_isActive_idx")
+  /// Registro de token de push: tira o token do aparelho de outras contas.
+  @@index([expoPushToken], map: "User_expoPushToken_idx")
 }
 
 model workshop {
@@ -1761,4 +1763,26 @@ model VeiculoComandoLog {
 
   @@index([chassi, criadoEm], map: "VeiculoComandoLog_chassi_criadoEm_idx")
   @@index([userId, criadoEm], map: "VeiculoComandoLog_userId_criadoEm_idx")
+}
+
+/// Veículos com alerta de ignição cadastrado na Lógica Soluções pelo app.
+/// O webhook da Lógica não traz chassi: é esta tabela que leva do
+/// `veiculoId` da Lógica ao chassi local. Sem FK, de propósito — o cadastro
+/// na Lógica sobrevive à troca de dono do veículo.
+model LogicaTelemetria {
+  id               Int      @id @default(autoincrement())
+  /// Id do veículo na Lógica (`veiculoId` do webhook e do `addTelemetria`).
+  veiculoId        Int      @unique(map: "LogicaTelemetria_veiculoId_key")
+  chassi           String   @db.VarChar(100)
+  placa            String?  @db.VarChar(20)
+  /// Base de quem cadastrou (credencial usada na Lógica).
+  baseOrigin       String?  @db.VarChar(50)
+  /// Telemetria tipo 1 (ignição ligada) cadastrada na Lógica.
+  ignicaoLigada    Boolean  @default(false)
+  /// Telemetria tipo 4 (ignição desligada) cadastrada na Lógica.
+  ignicaoDesligada Boolean  @default(false)
+  criadoEm         DateTime @default(now())
+  atualizadoEm     DateTime @updatedAt
+
+  @@index([chassi], map: "LogicaTelemetria_chassi_idx")
 }

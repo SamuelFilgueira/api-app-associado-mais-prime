@@ -1,4 +1,5 @@
 import { SetMetadata } from '@nestjs/common';
+import type { BloqueioDaConta } from 'src/infra/rate-limit/rate-limit.mensagens';
 import {
   FonteDeValor,
   NomeDaPolitica,
@@ -9,6 +10,8 @@ export const LIMITE_DE_TAXA_KEY = 'limite_de_taxa';
 export interface OpcoesDoLimite {
   /** Troca o identificador padrão da política (ex.: `email` no painel). */
   identificador?: FonteDeValor;
+  /** Troca a mensagem de bloqueio da conta (ex.: login do painel). */
+  bloqueio?: BloqueioDaConta;
 }
 
 export interface MetadadoDoLimite extends OpcoesDoLimite {

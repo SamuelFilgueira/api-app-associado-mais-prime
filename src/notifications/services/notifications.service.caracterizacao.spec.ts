@@ -31,6 +31,7 @@ describe('NotificationsService — caracterização', () => {
         findUnique: jest.fn(),
         findMany: jest.fn().mockResolvedValue([]),
         update: jest.fn().mockResolvedValue({}),
+        updateMany: jest.fn().mockResolvedValue({ count: 0 }),
       },
       userVehicle: { findMany: jest.fn().mockResolvedValue([]) },
       notification: {

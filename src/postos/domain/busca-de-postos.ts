@@ -87,6 +87,108 @@ export function paginarPostos<T>(
   };
 }
 
+/** Ordenações que o app oferece na tela de postos. */
+export type OrdenacaoDePostos = 'distancia' | 'preco' | 'economia';
+
+export interface FiltrosDePostos {
+  /** Título do combustível (`precoCombustivel[].titulo`); vazio = todos. */
+  tipoCombustivel?: string | null;
+  /** Ausente ou desconhecida = `distancia`. */
+  ordenacao?: string | null;
+}
+
+interface PrecoDoCombustivel {
+  titulo?: unknown;
+  precoClubGas?: unknown;
+  precoBomba?: unknown;
+}
+
+function textoComparavel(valor: unknown): string {
+  return typeof valor === 'string' ? valor.trim().toUpperCase() : '';
+}
+
+/** Preço do Clubgas vem como texto (`"5.79"` ou `"5,79"`). */
+function numero(valor: unknown): number {
+  if (typeof valor === 'number') return valor;
+  if (typeof valor !== 'string') return NaN;
+  return Number.parseFloat(valor.replace(',', '.'));
+}
+
+function combustiveisDoPosto(posto: unknown): PrecoDoCombustivel[] {
+  const lista = (posto as { precoCombustivel?: unknown } | null)
+    ?.precoCombustivel;
+  return Array.isArray(lista) ? (lista as PrecoDoCombustivel[]) : [];
+}
+
+/** Combustíveis do posto que entram na comparação (todos, ou só o filtrado). */
+function combustiveisConsiderados(
+  posto: unknown,
+  tipo: string,
+): PrecoDoCombustivel[] {
+  const todos = combustiveisDoPosto(posto);
+  return tipo ? todos.filter((c) => textoComparavel(c.titulo) === tipo) : todos;
+}
+
+/** Menor preço Clubgas entre os combustíveis considerados (sem preço = fim). */
+function menorPreco(posto: unknown, tipo: string): number {
+  const precos = combustiveisConsiderados(posto, tipo)
+    .map((c) => numero(c.precoClubGas))
+    .filter((p) => Number.isFinite(p));
+  return precos.length ? Math.min(...precos) : Number.POSITIVE_INFINITY;
+}
+
+/** Maior economia (bomba − Clubgas) entre os combustíveis considerados. */
+function maiorEconomia(posto: unknown, tipo: string): number {
+  const economias = combustiveisConsiderados(posto, tipo)
+    .map((c) => numero(c.precoBomba) - numero(c.precoClubGas))
+    .filter((e) => Number.isFinite(e));
+  return economias.length ? Math.max(...economias) : Number.NEGATIVE_INFINITY;
+}
+
+/**
+ * Aplica o filtro de combustível e a ordenação pedidos pelo app, ANTES da
+ * paginação (a lista do Clubgas vem inteira).
+ *
+ *  - sem `tipoCombustivel`: todos os postos; com ele, só os que vendem esse
+ *    combustível (comparação sem diferenciar maiúsculas);
+ *  - `distancia` (padrão, e qualquer valor desconhecido): a ordem do Clubgas,
+ *    intocada — é o comportamento de sempre;
+ *  - `preco`: menor preço Clubgas primeiro; `economia`: maior diferença entre
+ *    bomba e Clubgas primeiro. Com combustível filtrado vale o preço dele;
+ *    sem filtro, o melhor valor entre os combustíveis do posto. Posto sem
+ *    preço legível vai para o fim; empate mantém a ordem do Clubgas.
+ *
+ * Não altera a lista recebida (ela pode ser a do cache).
+ */
+export function filtrarEOrdenarPostos<T>(
+  postos: readonly T[],
+  filtros: FiltrosDePostos = {},
+): T[] {
+  const tipo = textoComparavel(filtros.tipoCombustivel);
+  const filtrados = tipo
+    ? postos.filter((posto) => combustiveisConsiderados(posto, tipo).length > 0)
+    : [...postos];
+
+  if (filtros.ordenacao === 'preco') {
+    return ordenarEstavel(filtrados, (posto) => menorPreco(posto, tipo));
+  }
+  if (filtros.ordenacao === 'economia') {
+    return ordenarEstavel(filtrados, (posto) => -maiorEconomia(posto, tipo));
+  }
+  return filtrados;
+}
+
+/** Ordena pelo valor crescente; empates ficam na ordem original. */
+function ordenarEstavel<T>(lista: T[], valorDe: (item: T) => number): T[] {
+  return lista
+    .map((item, indice) => ({ item, indice, valor: valorDe(item) }))
+    .sort((a, b) => {
+      if (a.valor === b.valor) return a.indice - b.indice;
+      return a.valor < b.valor ? -1 : 1;
+    })
+    .map(({ item }) => item);
+}
+
 /**
  * Linha de log de um posto: posição na lista do Clubgas, página em que cai
  * na paginação local e os campos que identificam o posto. `>>` marca os

@@ -169,7 +169,7 @@ groups:
     rules:
       # `max by (queue)`: mais de um processo publica a mesma fila.
       - alert: FilaCriticaParada
-        expr: max by (queue) (queue_oldest_waiting_age_seconds{queue=~"webhook-events|notifications"}) > 120
+        expr: max by (queue) (queue_oldest_waiting_age_seconds{queue=~"webhook-events|webhook-logica|notifications"}) > 120
         for: 2m
         labels:
           severity: critical
@@ -183,7 +183,7 @@ groups:
             do serviço worker.
 
       - alert: FilaParada
-        expr: max by (queue) (queue_oldest_waiting_age_seconds{queue!~"webhook-events|notifications"}) > 600
+        expr: max by (queue) (queue_oldest_waiting_age_seconds{queue!~"webhook-events|webhook-logica|notifications"}) > 600
         for: 5m
         labels:
           severity: warning

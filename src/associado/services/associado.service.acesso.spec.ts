@@ -110,6 +110,7 @@ describe('AssociadoService — acesso por situação', () => {
       {} as never,
       sgaAuth as never,
       {} as never,
+      {} as never,
     );
   });
 

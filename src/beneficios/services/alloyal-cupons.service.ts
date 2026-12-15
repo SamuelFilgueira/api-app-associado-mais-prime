@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import {
+  corpoDoResgatePresencial,
   cupomDoResgate,
   idNumerico,
   paramsDeCuponsDaFilial,
@@ -94,6 +95,25 @@ export class AlloyalCuponsService {
       sessao,
       idNumerico(organizacaoId),
       cupomDoResgate(cupomId),
+    ) as Promise<AlloyalCouponRedeemResponseDto>;
+  }
+
+  /**
+   * Resgate presencial (QR Code da loja): `POST` na organização com o cupom
+   * e a `confirmation_key`.
+   */
+  resgatarPresencial(
+    base: BaseOrigin,
+    sessao: SessaoAlloyal,
+    organizacaoId: string,
+    cupomId: string,
+    chaveDeConfirmacao: string,
+  ): Promise<AlloyalCouponRedeemResponseDto> {
+    return this.alloyal.resgatarCupomPresencial(
+      base,
+      sessao,
+      idNumerico(organizacaoId),
+      corpoDoResgatePresencial(cupomId, chaveDeConfirmacao),
     ) as Promise<AlloyalCouponRedeemResponseDto>;
   }
 

@@ -3,6 +3,7 @@ import {
   TTL_DO_CACHE_DE_POSTOS_SEG,
   chaveDoCacheDePostos,
   descreverPosto,
+  filtrarEOrdenarPostos,
   paginarPostos,
 } from 'src/postos/domain/busca-de-postos';
 
@@ -113,5 +114,104 @@ describe('busca de postos (regra pura)', () => {
     expect(descreverPosto(null, 0, 5, false)).toBe(
       '   #1 pág.1 | (sem nome) | (sem endereço) | ? km | lat=? lng=? | id=?',
     );
+  });
+
+  describe('filtrarEOrdenarPostos', () => {
+    const combustivel = (titulo: string, clubgas: string, bomba: string) => ({
+      titulo,
+      precoClubGas: clubgas,
+      precoBomba: bomba,
+    });
+    const A = {
+      postoNome: 'A',
+      precoCombustivel: [
+        combustivel('GASOLINA COMUM', '5.90', '6.00'),
+        combustivel('ETANOL', '3.90', '4.50'),
+      ],
+    };
+    const B = {
+      postoNome: 'B',
+      precoCombustivel: [combustivel('GASOLINA COMUM', '5,70', '6,20')],
+    };
+    const C = {
+      postoNome: 'C',
+      precoCombustivel: [combustivel('DIESEL S10', '6.10', '6.15')],
+    };
+    const semPreco = { postoNome: 'D', precoCombustivel: [] };
+    const lista = [A, B, C, semPreco];
+    const nomes = (postos: { postoNome: string }[]) =>
+      postos.map((p) => p.postoNome).join('');
+
+    it('sem filtro e sem ordenação: a lista do Clubgas como veio', () => {
+      expect(filtrarEOrdenarPostos(lista)).toEqual(lista);
+      expect(filtrarEOrdenarPostos(lista, {})).toEqual(lista);
+    });
+
+    it.each(['distancia', '', undefined, null, 'qualquer-coisa'])(
+      'ordenação %p mantém a ordem do Clubgas (comportamento de sempre)',
+      (ordenacao) => {
+        expect(
+          nomes(
+            filtrarEOrdenarPostos(lista, { tipoCombustivel: '', ordenacao }),
+          ),
+        ).toBe('ABCD');
+      },
+    );
+
+    it('filtro por combustível: só os postos que vendem (sem diferenciar maiúsculas)', () => {
+      expect(
+        nomes(
+          filtrarEOrdenarPostos(lista, { tipoCombustivel: ' gasolina comum ' }),
+        ),
+      ).toBe('AB');
+      expect(
+        nomes(filtrarEOrdenarPostos(lista, { tipoCombustivel: 'GNV' })),
+      ).toBe('');
+    });
+
+    it('menor preço: usa o preço do combustível filtrado (vírgula ou ponto)', () => {
+      expect(
+        nomes(
+          filtrarEOrdenarPostos(lista, {
+            tipoCombustivel: 'GASOLINA COMUM',
+            ordenacao: 'preco',
+          }),
+        ),
+      ).toBe('BA');
+    });
+
+    it('menor preço sem filtro: o mais barato de cada posto; sem preço vai para o fim', () => {
+      expect(nomes(filtrarEOrdenarPostos(lista, { ordenacao: 'preco' }))).toBe(
+        'ABCD',
+      );
+      expect(
+        nomes(filtrarEOrdenarPostos([semPreco, C, B], { ordenacao: 'preco' })),
+      ).toBe('BCD');
+    });
+
+    it('maior economia: diferença bomba − Clubgas, do combustível filtrado ou a melhor do posto', () => {
+      expect(
+        nomes(filtrarEOrdenarPostos(lista, { ordenacao: 'economia' })),
+      ).toBe('ABCD');
+      expect(
+        nomes(
+          filtrarEOrdenarPostos(lista, {
+            tipoCombustivel: 'GASOLINA COMUM',
+            ordenacao: 'economia',
+          }),
+        ),
+      ).toBe('BA');
+    });
+
+    it('empate mantém a ordem do Clubgas e a lista recebida não é alterada', () => {
+      const X = { postoNome: 'X', precoCombustivel: B.precoCombustivel };
+      const original = [B, X, A];
+      const copia = [...original];
+
+      expect(
+        nomes(filtrarEOrdenarPostos(original, { ordenacao: 'preco' })),
+      ).toBe('ABX');
+      expect(original).toEqual(copia);
+    });
   });
 });

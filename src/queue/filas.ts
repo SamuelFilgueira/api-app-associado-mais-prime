@@ -15,6 +15,8 @@ import type { DefaultJobOptions, JobsOptions } from 'bullmq';
  *    fila de mortos (`FILA_DE_MORTOS`) e dispara alerta.
  */
 export const WEBHOOK_QUEUE = 'webhook-events';
+/** Webhook da Lógica Soluções (alertas de ignição). Fila própria: o da M7 não muda. */
+export const WEBHOOK_LOGICA_QUEUE = 'webhook-logica';
 export const NOTIFICATION_QUEUE = 'notifications';
 export const FUEL_ECONOMY_QUEUE = 'fuel-economy';
 export const BOLETO_VERIFICACAO_QUEUE = 'boleto-verificacao';
@@ -42,6 +44,7 @@ export const FILA_DE_MORTOS = 'fila-de-mortos';
 
 export const FILAS = [
   WEBHOOK_QUEUE,
+  WEBHOOK_LOGICA_QUEUE,
   NOTIFICATION_QUEUE,
   FUEL_ECONOMY_QUEUE,
   BOLETO_VERIFICACAO_QUEUE,
@@ -84,6 +87,8 @@ const RETENCAO: Pick<DefaultJobOptions, 'removeOnComplete' | 'removeOnFail'> = {
  */
 export const OPCOES_POR_FILA: Record<NomeDaFila, DefaultJobOptions> = {
   [WEBHOOK_QUEUE]: { ...RETENCAO, ...RETRY_PADRAO },
+  // Idempotente pelo hash da entrega e pela trava por veículo.
+  [WEBHOOK_LOGICA_QUEUE]: { ...RETENCAO, ...RETRY_PADRAO },
   [NOTIFICATION_QUEUE]: { ...RETENCAO, ...RETRY_PADRAO },
   // Idempotente pelo `payloadHash` do summary (o recibo é conferido na mesma
   // transação que aplica os agregados): reentrega não soma em dobro.

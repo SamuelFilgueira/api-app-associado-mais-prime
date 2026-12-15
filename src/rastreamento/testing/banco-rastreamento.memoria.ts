@@ -49,6 +49,16 @@ export interface ComandoFake {
   criadoEm: Date;
 }
 
+export interface TelemetriaFake {
+  id: number;
+  veiculoId: number;
+  chassi: string;
+  placa: string | null;
+  baseOrigin: string | null;
+  ignicaoLigada: boolean;
+  ignicaoDesligada: boolean;
+}
+
 /** Erro com o mesmo `code` que o Prisma devolve na violação de índice único. */
 export function erroDeUnicidade(): Error {
   return Object.assign(new Error('Unique constraint failed'), {
@@ -84,7 +94,8 @@ function compara(valor: unknown, cond: Record<string, unknown>): boolean {
 
 /**
  * Banco em memória só com o que o rastreamento usa (`user`, `UserVehicle`,
- * `VehicleWebhookEvent`, `VeiculoComandoLog`), no formato do Prisma Client.
+ * `VehicleWebhookEvent`, `VeiculoComandoLog`, `LogicaTelemetria`), no formato
+ * do Prisma Client.
  *
  * Serve aos specs de unidade: as asserções olham o ESTADO que ficou gravado,
  * não a forma da chamada — por isso sobrevivem à troca de `update` por
@@ -97,6 +108,7 @@ export class BancoRastreamentoEmMemoria {
   veiculos: VeiculoFake[] = [];
   eventos: EventoFake[] = [];
   comandos: ComandoFake[] = [];
+  telemetrias: TelemetriaFake[] = [];
   /** Erro devolvido pela próxima operação da tabela (uma vez). */
   private readonly falhas = new Map<string, Error>();
   private proximoId = 1;
@@ -183,6 +195,19 @@ export class BancoRastreamentoEmMemoria {
           criadoEm: new Date(),
         }),
       }),
+      logicaTelemetria: this.tabela(
+        'logicaTelemetria',
+        () => this.telemetrias,
+        {
+          padrao: () => ({
+            placa: null,
+            baseOrigin: null,
+            ignicaoLigada: false,
+            ignicaoDesligada: false,
+          }),
+          unico: 'veiculoId',
+        },
+      ),
     };
     // `SELECT ... FOR UPDATE` do repositório: em memória não há o que travar.
     cliente.$queryRaw = () => Promise.resolve([]);

@@ -25,6 +25,7 @@ export type OperacaoAlloyal =
   | 'cupons_da_filial'
   | 'cupom_detalhe'
   | 'cupom_resgatar_com_codigo'
+  | 'cupom_resgatar_presencial'
   | 'pedidos'
   | 'cupom_resgatar';
 

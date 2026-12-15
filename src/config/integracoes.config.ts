@@ -187,3 +187,30 @@ export function suriTemplates(env: NodeJS.ProcessEnv = process.env): {
     boletoPago: env.suri_template_id_boleto_pago || undefined,
   };
 }
+
+// ── Lógica Soluções (webhook de telemetria) ────────────────────────────
+
+/**
+ * Autenticação do webhook da Lógica (`POST /api/rastreamento/webhook-logica`).
+ *
+ *  - LOGICA_WEBHOOK_TOKEN: o segredo cadastrado no campo "Autenticação" de
+ *    cada alerta personalizado. Ausente = a rota recusa toda chamada;
+ *  - LOGICA_WEBHOOK_CABECALHO (`authorization`): cabeçalho em que a Lógica
+ *    manda o segredo.
+ */
+export interface LogicaWebhookConfig {
+  segredo?: string;
+  /** Nome do cabeçalho, em minúsculas (como o Node entrega). */
+  cabecalho: string;
+}
+
+export function logicaWebhook(
+  env: NodeJS.ProcessEnv = process.env,
+): LogicaWebhookConfig {
+  return {
+    segredo: env.LOGICA_WEBHOOK_TOKEN?.trim() || undefined,
+    cabecalho: (
+      env.LOGICA_WEBHOOK_CABECALHO?.trim() || 'authorization'
+    ).toLowerCase(),
+  };
+}

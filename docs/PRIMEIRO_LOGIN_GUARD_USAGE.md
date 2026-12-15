@@ -80,7 +80,7 @@ export class DocumentosController {
    - `POST /associado/primeiro-acesso`
 
 3. **⚠️ CRÍTICO - Troca de senha**:
-   - `PATCH /associado/password` - **DEVE FICAR ACESSÍVEL**
+   - `PATCH /associado/:id/password` - **DEVE FICAR ACESSÍVEL**
 
 ### ✅ APLICAR EM:
 
@@ -111,7 +111,7 @@ export class VeiculosModule {}
 
 **Request**:
 ```bash
-GET /api/economia
+GET /api/economia/total
 Authorization: Bearer <token>
 ```
 
@@ -128,7 +128,7 @@ Authorization: Bearer <token>
 
 **Request**:
 ```bash
-GET /api/economia
+GET /api/economia/total
 Authorization: Bearer <token>
 ```
 

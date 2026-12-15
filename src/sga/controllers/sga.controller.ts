@@ -53,8 +53,9 @@ export class SgaController {
 
   @Patch('set-revistoria')
   @HttpCode(204)
-  async setRevistoria(@Body() body: SetRevistoriaDto) {
+  async setRevistoria(@Body() body: SetRevistoriaDto, @Req() req) {
     return this.sgaService.setRevistoria(
+      Number(req.user.userId),
       body.chassi,
       body.reinspectionRequired,
     );

@@ -50,7 +50,7 @@ O `/metrics` nunca sai pela internet: o Nginx devolve 404
 |---|---|
 | `http` | taxa de 5xx acima de 2%, p95 acima de 2 s |
 | `processo` | alvo fora do ar, event loop atrasado, memória e heap perto do teto, ciclo de reinício |
-| `filas` | fila parada (120 s em `webhook-events` e `notifications`, 600 s nas demais), fila de mortos |
+| `filas` | fila parada (120 s em `webhook-events`, `webhook-logica` e `notifications`, 600 s nas demais), fila de mortos |
 | `vendors` | taxa de falha acima de 20%, circuito aberto |
 | `hinova` | falha de autenticação no SGA, token bloqueado |
 | `rotinas` | régua de boletos sem rodar há 26 h, disparo de marketing preso em envio |

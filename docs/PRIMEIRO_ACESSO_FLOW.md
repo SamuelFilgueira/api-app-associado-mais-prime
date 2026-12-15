@@ -66,7 +66,7 @@ Authorization: Bearer <access_token>
 
 ### 4. Troca de Senha
 
-**Endpoint**: `PATCH /api/associado/password`
+**Endpoint**: `PATCH /api/associado/:id/password`
 
 **Headers**:
 ```
@@ -123,7 +123,7 @@ export class VeiculosController {
 - `POST /auth/login` - Login padrão
 - `POST /auth/register` - Registro manual
 - `POST /associado/primeiro-acesso` - Cadastro inicial
-- `PATCH /associado/password` - **IMPORTANTE**: Precisa estar acessível para usuários com `primeiroLogin: true`
+- `PATCH /associado/:id/password` - **IMPORTANTE**: Precisa estar acessível para usuários com `primeiroLogin: true`
 - `GET /auth/me` - Verificação de perfil
 
 ### Exemplo de Resposta de Erro
@@ -287,7 +287,7 @@ export class EconomiaController {
 2. **Token JWT**: O token gerado no primeiro acesso permite login imediato
 3. **Validação**: A senha deve ter no mínimo 6 caracteres
 4. **Status em Tempo Real**: O `PrimeiroLoginGuard` consulta o banco de dados para verificar o status atual
-5. **Rota de Senha**: A rota `PATCH /associado/password` **NÃO** deve ter o `PrimeiroLoginGuard`
+5. **Rota de Senha**: A rota `PATCH /associado/:id/password` **NÃO** deve ter o `PrimeiroLoginGuard`
 
 ## Próximos Passos
 

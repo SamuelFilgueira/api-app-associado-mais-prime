@@ -12,6 +12,7 @@ import { SituacaoCadastroNotificationService } from 'src/notifications/services/
 import { MarketingAgendamentoService } from 'src/notifications/services/marketing-agendamento.service';
 import { PopupAuditService } from 'src/notifications/services/popup-audit.service';
 import { PushDisparoConsultaService } from 'src/notifications/services/push-disparo-consulta.service';
+import { PushTokenService } from 'src/notifications/services/push-token.service';
 import { RastreamentoController } from 'src/rastreamento/controllers/rastreamento.controller';
 import { RastreamentoService } from 'src/rastreamento/services/rastreamento.service';
 import { TokenResolverService } from 'src/shared/token-resolver.service';
@@ -37,6 +38,7 @@ describe('Rotas operacionais (segurança)', () => {
   const authService = { register: jest.fn(), resetPassword: jest.fn() };
   const rastreamentoService = { renovarTokenM7: jest.fn() };
   const notificationsService = { sendPushNotification: jest.fn() };
+  const pushTokens = { remover: jest.fn() };
   const fila = { add: jest.fn() };
   const produtor = { enfileirar: jest.fn() };
 
@@ -66,6 +68,7 @@ describe('Rotas operacionais (segurança)', () => {
         { provide: MarketingAgendamentoService, useValue: {} },
         { provide: PopupAuditService, useValue: {} },
         { provide: PushDisparoConsultaService, useValue: {} },
+        { provide: PushTokenService, useValue: pushTokens },
       ],
     }).compile();
 
@@ -159,6 +162,50 @@ describe('Rotas operacionais (segurança)', () => {
       expect(resposta.body).toEqual({
         MAIS_PRIME: { renovado: true, expires_in: 3600 },
       });
+    });
+  });
+
+  describe('POST /notifications/unregister-token', () => {
+    const TOKEN_PUSH = 'ExponentPushToken[aaaaaaaaaaaaaaaaaaaaaa]';
+
+    beforeEach(() => {
+      pushTokens.remover.mockResolvedValue({ success: true, removido: true });
+    });
+
+    it('sem token → 401', async () => {
+      await http()
+        .post('/notifications/unregister-token')
+        .send({ expoPushToken: TOKEN_PUSH })
+        .expect(401);
+      expect(pushTokens.remover).not.toHaveBeenCalled();
+    });
+
+    it('token do painel → 403 (rota só do app)', async () => {
+      await http()
+        .post('/notifications/unregister-token')
+        .set(bearer(tokenDoPainel({ id: 1, adminRole: 'ADMIN' })))
+        .send({ expoPushToken: TOKEN_PUSH })
+        .expect(403);
+      expect(pushTokens.remover).not.toHaveBeenCalled();
+    });
+
+    it('sem o token de push no corpo → 400', async () => {
+      await http()
+        .post('/notifications/unregister-token')
+        .set(bearer(tokenDoApp({ id: 7, cpf: '11122233344' })))
+        .send({})
+        .expect(400);
+      expect(pushTokens.remover).not.toHaveBeenCalled();
+    });
+
+    it('associado → 200, e só a conta do próprio token é afetada', async () => {
+      const resposta = await http()
+        .post('/notifications/unregister-token')
+        .set(bearer(tokenDoApp({ id: 7, cpf: '11122233344' })))
+        .send({ expoPushToken: TOKEN_PUSH, userId: 999 })
+        .expect(200);
+      expect(resposta.body).toEqual({ success: true, removido: true });
+      expect(pushTokens.remover).toHaveBeenCalledWith(7, TOKEN_PUSH);
     });
   });
 

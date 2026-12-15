@@ -181,11 +181,75 @@ describe('SgaConsultaService e SgaVeiculoInfoService', () => {
     });
   });
 
-  it('setRevistoria: 404 quando nenhum veículo tem o chassi', async () => {
-    prisma.userVehicle.updateMany.mockResolvedValue({ count: 0 });
+  describe('setRevistoria', () => {
+    it('altera só o veículo do próprio usuário (posse no WHERE)', async () => {
+      await veiculoInfo.setRevistoria(42, ' 9BWZZZ377VT004251 ', true);
 
-    await expect(
-      veiculoInfo.setRevistoria('9BWZZZ377VT004251', true),
-    ).rejects.toThrow('Veículo não encontrado para o chassi informado');
+      expect(prisma.userVehicle.updateMany).toHaveBeenCalledWith({
+        where: { userId: 42, chassi: '9BWZZZ377VT004251' },
+        data: { reinspectionRequired: true },
+      });
+    });
+
+    it('404 quando o usuário não tem veículo com o chassi (inexistente ou de outra conta)', async () => {
+      prisma.userVehicle.updateMany.mockResolvedValue({ count: 0 });
+
+      await expect(
+        veiculoInfo.setRevistoria(42, '9BWZZZ377VT004251', true),
+      ).rejects.toThrow('Veículo não encontrado para o chassi informado');
+    });
+  });
+
+  describe('indicador de revistoria gravado pelo servidor', () => {
+    const consultarCom = async (situacao: string, baseOrigin: string) => {
+      prisma.user.findUnique.mockResolvedValue({
+        id: 42,
+        cpf: '529.982.247-25',
+        baseOrigin,
+        name: 'Fulano de Tal',
+        email: 'f@e.com',
+        cep: null,
+        address: null,
+      });
+      hinova.buscarAssociado.mockResolvedValue({
+        status: 200,
+        statusText: 'OK',
+        data: {
+          ...associadoSga,
+          veiculos: [
+            {
+              chassi: '9BWZZZ377VT004251',
+              placa: 'ABC1D23',
+              descricao_situacao: situacao,
+            },
+          ],
+        },
+        fonte: 'cache',
+        atualizadoEm: new Date(),
+      });
+      const resposta = (await service.consultarVeiculosAssociado(42)) as {
+        revistoria_obrigatoria: boolean;
+      }[];
+      const gravado = (
+        prisma.userVehicle.upsert.mock.calls[0] as [
+          { update: { reinspectionRequired?: boolean } },
+        ]
+      )[0].update.reinspectionRequired;
+      return { resposta: resposta[0].revistoria_obrigatoria, gravado };
+    };
+
+    it.each([
+      ['INADIMPLENTE 20 DIAS', 'MAIS_PRIME', true],
+      ['ATIVO', 'MAIS_PRIME', false],
+      ['INADIMPLENTE', 'MAIS_PRIME', false],
+    ])(
+      'situação %s na base %s → %s, igual na resposta e no espelho local',
+      async (situacao, base, esperado) => {
+        const { resposta, gravado } = await consultarCom(situacao, base);
+
+        expect(resposta).toBe(esperado);
+        expect(gravado).toBe(esperado);
+      },
+    );
   });
 });

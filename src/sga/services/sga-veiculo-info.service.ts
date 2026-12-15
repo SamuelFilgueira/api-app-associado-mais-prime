@@ -91,8 +91,17 @@ export class SgaVeiculoInfoService {
     }
   }
 
-  async setRevistoria(chassi: string, reinspectionRequired: boolean) {
+  /**
+   * Só o veículo do próprio usuário: chassi de outra conta responde o mesmo
+   * 404 de chassi inexistente (não revela que o veículo existe).
+   */
+  async setRevistoria(
+    userId: number,
+    chassi: string,
+    reinspectionRequired: boolean,
+  ) {
     const alterados = await this.veiculosSincronizacao.marcarRevistoria(
+      userId,
       chassi.trim(),
       reinspectionRequired,
     );

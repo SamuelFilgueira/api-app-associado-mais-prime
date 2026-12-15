@@ -6,9 +6,11 @@ import { TrajetosService } from 'src/rastreamento/logica/services/trajetos.servi
 import { TrajetoPdfLogicaService } from 'src/rastreamento/logica/pdf/trajeto-pdf-logica.service';
 import { LogicaHistoricoService } from 'src/rastreamento/logica/services/logica-historico.service';
 import { ProvedorLogica } from 'src/rastreamento/logica/services/logica-provedor';
+import { LogicaTelemetriaService } from 'src/rastreamento/logica/services/logica-telemetria.service';
 
 /**
- * Provedor de rastreamento Lógica Soluções (posição, trajetos, histórico, PDF).
+ * Provedor de rastreamento Lógica Soluções (posição, trajetos, histórico, PDF
+ * e o cadastro de telemetria que alimenta o webhook de ignição).
  */
 @Module({
   controllers: [TrajetosController],
@@ -19,12 +21,14 @@ import { ProvedorLogica } from 'src/rastreamento/logica/services/logica-provedor
     TrajetosService,
     TrajetoPdfLogicaService,
     LogicaHistoricoService,
+    LogicaTelemetriaService,
   ],
   exports: [
     LogicaRastreamentoService,
     ProvedorLogica,
     TrajetosService,
     LogicaHistoricoService,
+    LogicaTelemetriaService,
   ],
 })
 export class LogicaModule {}

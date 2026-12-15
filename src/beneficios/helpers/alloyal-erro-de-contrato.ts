@@ -77,6 +77,10 @@ export const ERROS_FIXOS_ALLOYAL = {
     status: 500,
     mensagem: 'Erro ao resgatar cupom com código',
   },
+  cupomResgatarPresencial: {
+    status: 500,
+    mensagem: 'Erro ao resgatar cupom via QR Code',
+  },
   pedidos: { status: 500, mensagem: 'Erro ao listar resgates de cupons' },
   cupomResgatar: { status: 500, mensagem: 'Erro ao resgatar cupom genérico' },
 } as const satisfies Record<string, ErroFixo>;

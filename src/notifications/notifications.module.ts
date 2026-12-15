@@ -5,6 +5,7 @@ import { MarketingAgendadaProcessor } from 'src/notifications/processors/marketi
 import { NotificationProcessor } from 'src/notifications/processors/notification.processor';
 import { PushMassaProcessor } from 'src/notifications/processors/push-massa.processor';
 import { PushDisparoRepository } from 'src/notifications/repositories/push-disparo.repository';
+import { AlertaIgnicaoService } from 'src/notifications/services/alerta-ignicao.service';
 import { AlertaVeiculoService } from 'src/notifications/services/alerta-veiculo.service';
 import { CaixaDeEntradaService } from 'src/notifications/services/caixa-de-entrada.service';
 import { MarketingAgendamentoService } from 'src/notifications/services/marketing-agendamento.service';
@@ -34,6 +35,8 @@ import { paraPapel } from 'src/queue/queue.module';
  *    recibos e os lembretes em lote do Associado da Sorte.
  *
  * Os outros módulos falam com este pelo `NotificationsService` (fachada).
+ * O `AlertaIgnicaoService` é exportado à parte: a fachada não recebe método
+ * novo, e o rastreamento precisa dele para o alerta de ignição da Lógica.
  */
 @Module({
   imports: [ExpoModule],
@@ -45,6 +48,7 @@ import { paraPapel } from 'src/queue/queue.module';
     PushUnitarioService,
     CaixaDeEntradaService,
     AlertaVeiculoService,
+    AlertaIgnicaoService,
     // Em massa
     PushDisparoRepository,
     PushDisparoService,
@@ -66,6 +70,6 @@ import { paraPapel } from 'src/queue/queue.module';
       PushMassaProcessor,
     ]),
   ],
-  exports: [NotificationsService],
+  exports: [NotificationsService, AlertaIgnicaoService],
 })
 export class NotificationsModule {}

@@ -5,6 +5,7 @@ import { HinovaClient } from 'src/integrations/hinova/hinova.client';
 import { BaseOrigin } from 'src/shared/token-resolver.service';
 import { exigirBase } from 'src/shared/tenant/tenant-context';
 import {
+  SgaVeiculo,
   listaDeVeiculosDoSga,
   removerVeiculosInativos,
   veiculoInativoNoSga,
@@ -102,17 +103,26 @@ export class SgaConsultaService {
       // Veículos INATIVOS no SGA são descartados aqui: não voltam ao app e,
       // por não entrarem na sincronização, ficam com isActive=false.
       const veiculos = doSga.filter((v) => !veiculoInativoNoSga(v));
-      await this.veiculosSincronizacao.sincronizar(userId, veiculos);
+      // O indicador de revistoria do espelho local sai da mesma regra que
+      // monta `revistoria_obrigatoria` na resposta.
+      const exigeRevistoria = (v: SgaVeiculo): boolean =>
+        situacaoExigeRevistoria(
+          v.descricao_situacao ?? v.situacao,
+          usuario.baseOrigin,
+        );
+      await this.veiculosSincronizacao.sincronizar(
+        userId,
+        veiculos,
+        new Date(),
+        exigeRevistoria,
+      );
 
       // Retorna apenas o array de veículos (mantém resposta para frontend).
       // `revistoria_obrigatoria` é aditivo: aplica a regra de revistoria da
       // base do associado (src/config/revistoria-regra.config.ts).
       return veiculos.map((v) => ({
         ...v,
-        revistoria_obrigatoria: situacaoExigeRevistoria(
-          v.descricao_situacao ?? v.situacao,
-          usuario.baseOrigin,
-        ),
+        revistoria_obrigatoria: exigeRevistoria(v),
       }));
     } catch (error: unknown) {
       return erroDaConsultaAoSga(

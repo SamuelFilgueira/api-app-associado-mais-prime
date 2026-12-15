@@ -1,6 +1,7 @@
 import {
   ALLOYAL_TIMEOUT_MS,
   alloyalConfig,
+  logicaWebhook,
   prazosDoCacheAlloyal,
 } from 'src/config/integracoes.config';
 
@@ -98,5 +99,30 @@ describe('prazosDoCacheAlloyal', () => {
       prazosDoCacheAlloyal({ ALLOYAL_CACHE_CATEGORIAS_SEG: '-5' })
         .categoriasSeg,
     ).toBe(0);
+  });
+});
+
+describe('logicaWebhook', () => {
+  it('sem as variáveis: sem segredo e cabeçalho authorization', () => {
+    expect(logicaWebhook({})).toEqual({
+      segredo: undefined,
+      cabecalho: 'authorization',
+    });
+  });
+
+  it('segredo vazio ou só com espaços é o mesmo que ausente', () => {
+    expect(logicaWebhook({ LOGICA_WEBHOOK_TOKEN: '' }).segredo).toBeUndefined();
+    expect(
+      logicaWebhook({ LOGICA_WEBHOOK_TOKEN: '   ' }).segredo,
+    ).toBeUndefined();
+  });
+
+  it('lê o segredo sem espaços nas pontas e o cabeçalho em minúsculas', () => {
+    expect(
+      logicaWebhook({
+        LOGICA_WEBHOOK_TOKEN: ' abc123 ',
+        LOGICA_WEBHOOK_CABECALHO: ' X-Logica-Token ',
+      }),
+    ).toEqual({ segredo: 'abc123', cabecalho: 'x-logica-token' });
   });
 });

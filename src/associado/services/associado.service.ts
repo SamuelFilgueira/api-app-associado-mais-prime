@@ -12,6 +12,7 @@ import {
 import { AuthService } from 'src/auth/services/auth.service';
 import type { ContextoDeAcesso } from 'src/auth/domain/sessao-login';
 import { EncerrarSessaoService } from 'src/auth/services/sessoes/encerrar-sessao.service';
+import { revogacaoNaTrocaDeSenha } from 'src/auth/domain/sessao-login';
 import { FileUploadService } from 'src/infra/storage/file-upload.service';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from 'src/database/prisma.service';
@@ -19,6 +20,9 @@ import { UpdateAssociadoDto } from 'src/associado/dto/update-associado.dto';
 import { BaseOrigin } from 'src/shared/token-resolver.service';
 import { TENANT } from 'src/config/tenant.config';
 import { SgaAuthService } from 'src/integrations/hinova/sga-auth.service';
+import { LimitadorService } from 'src/infra/rate-limit/limitador.service';
+import { chavesDoIdentificador } from 'src/infra/rate-limit/rate-limit.chaves';
+import { InfraError } from 'src/shared/erros/erros';
 import {
   algumVeiculoPermiteAcesso,
   associadoPendenteDePagamento,
@@ -54,6 +58,7 @@ export class AssociadoService {
     private readonly fileUploadService: FileUploadService,
     private readonly sgaAuthService: SgaAuthService,
     private readonly sessoes: EncerrarSessaoService,
+    private readonly limitador: LimitadorService,
   ) {}
 
   /**
@@ -83,6 +88,16 @@ export class AssociadoService {
 
     const newPasswordHash = await bcrypt.hash(newPassword, 10);
 
+    // Reset feito por outra pessoa (painel/ADMIN): libera o login do CPF.
+    // Quem pede o reset quase sempre já estourou o limite de tentativas, e
+    // sem isto a senha nova — certa — seguia recusada (429) até a janela
+    // vencer. Antes de gravar a senha: se falhar, nada muda.
+    if (
+      revogacaoNaTrocaDeSenha(id, ator).motivo === 'SENHA_REDEFINIDA_POR_ADMIN'
+    ) {
+      await this.liberarLogin(user.id, user.cpf);
+    }
+
     // Rastreabilidade de login: derruba os outros aparelhos (o próprio
     // associado mantém o atual; painel/ADMIN derrubam todos). Antes de gravar
     // a senha: se falhar, nada muda e o erro chega ao chamador.
@@ -109,6 +124,32 @@ export class AssociadoService {
       message: 'Senha alterada com sucesso',
       primeiroLogin: false,
     };
+  }
+
+  /**
+   * Zera as tentativas de login contadas para o CPF (política
+   * `autenticacao`). Com o Redis fora a contagem de lá não pode ser apagada
+   * e voltaria a bloquear: o reset falha (503) e o operador repete, em vez
+   * de receber um "sucesso" que deixa a conta travada.
+   */
+  private async liberarLogin(userId: number, cpf: string): Promise<void> {
+    let liberadas: number;
+    try {
+      liberadas = await this.limitador.zerar(
+        chavesDoIdentificador('autenticacao', cpf),
+      );
+    } catch (erro) {
+      throw new InfraError(
+        'redis',
+        'Não foi possível liberar o login do associado agora. Tente novamente em instantes.',
+        erro,
+      );
+    }
+    if (liberadas > 0) {
+      this.logger.warn(
+        `Tentativas de login zeradas pelo reset de senha | userId=${userId} cpf=${maskCpf(cpf)}`,
+      );
+    }
   }
 
   /**
