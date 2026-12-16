@@ -177,7 +177,7 @@ Content-Type: application/json
 }
 ```
 
-Na tela de histórico, `ultima_posicao.monitorado` é usado como `{codigo}` em `trajetos` e `historico`.
+Na tela de histórico, `ultima_posicao.monitorado` é usado como `{codigo}` em `trajetos` e `historico`. Esse código (com a placa) fica 10 min em cache por base, CNPJ e chassi, para o resumo, as rotas e cada troca de período não repetirem a ida à `ultima-posicao`; veículo sem `monitorado` válido e falha da M7 não são guardados.
 Nos PDFs, o código vem de `veiculos/consulta`.
 
 ---

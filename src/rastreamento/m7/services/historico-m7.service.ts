@@ -9,6 +9,7 @@ import {
 import axios from 'axios';
 import type { Writable } from 'stream';
 import { M7_GEOCODE_CONFIG } from 'src/config/m7-geocode.config';
+import { CacheService } from 'src/infra/cache/cache.service';
 import { baseTag } from 'src/shared/log.util';
 import { BaseOrigin } from 'src/shared/token-resolver.service';
 import {
@@ -50,6 +51,14 @@ import { RastreamentoM7 } from './rastreamento-m7';
 
 const M7_REQUEST_TIMEOUT = 50_000;
 
+/**
+ * Por quanto tempo o código do monitorado (e a placa) de um chassi é
+ * reaproveitado. As telas de histórico pedem o resumo, as rotas e cada troca
+ * de período em sequência; sem isso, toda requisição começava com uma ida à
+ * `ultima-posicao` da M7 só para descobrir o mesmo código.
+ */
+export const TTL_DO_MONITORADO_SEG = 600;
+
 /** Linhas do PDF de contestação V2 escritas entre uma cessão do event loop e outra. */
 const LINHAS_PDF_POR_BLOCO = 100;
 
@@ -73,6 +82,7 @@ export class HistoricoM7Service {
     private readonly reverseGeocodeService: M7ReverseGeocodeService,
     private readonly viagensBuilderService: M7ViagensBuilderService,
     private readonly rastreamentoM7: RastreamentoM7,
+    private readonly cache: CacheService,
   ) {}
 
   // ---------------------------------------------------------------------------
@@ -132,21 +142,45 @@ export class HistoricoM7Service {
    * de `ultimaPosicaoM7`: `codigo` = `monitorado` (esperado pelo endpoint de
    * trajetos) e `placa` = `identificador`. A API não retorna chassi, então é
    * reaproveitado o chassi informado na requisição.
+   *
+   * O par código/placa fica em cache por `TTL_DO_MONITORADO_SEG`, por base,
+   * CNPJ e chassi. Só código válido é guardado: veículo sem `monitorado` e
+   * falha da M7 voltam a consultar a origem na requisição seguinte.
    */
   private async consultarVeiculoPorUltimaPosicao(
     cnpj: string,
     chassi: string,
     baseOrigin: BaseOrigin,
   ): Promise<M7ConsultaVeiculoResponse | null> {
-    const ultimaPosicao = await this.rastreamentoM7.ultimaPosicaoM7(
-      cnpj,
-      chassi,
-      baseOrigin,
-      false,
-    );
+    const codigoValido = (monitorado: number) =>
+      Number.isFinite(monitorado) && monitorado > 0;
 
-    const monitorado = Number(ultimaPosicao?.monitorado);
-    if (!Number.isFinite(monitorado) || monitorado <= 0) {
+    const cnpjSoDigitos = String(cnpj ?? '').replace(/\D/g, '');
+    const chassiDaChave = String(chassi ?? '')
+      .trim()
+      .toUpperCase();
+
+    const { valor } = await this.cache.obter({
+      base: baseOrigin,
+      chave: `m7:monitorado:${cnpjSoDigitos}:${chassiDaChave}`,
+      recurso: 'm7_monitorado',
+      ttlSeg: TTL_DO_MONITORADO_SEG,
+      carregar: async () => {
+        const ultimaPosicao = await this.rastreamentoM7.ultimaPosicaoM7(
+          cnpj,
+          chassi,
+          baseOrigin,
+          false,
+        );
+        return {
+          monitorado: Number(ultimaPosicao?.monitorado),
+          identificador: ultimaPosicao?.identificador ?? '',
+        };
+      },
+      guardarSe: (lido) => codigoValido(lido.monitorado),
+    });
+
+    if (!codigoValido(valor.monitorado)) {
       this.logger.warn(
         `[${baseOrigin}] ultimaPosicaoM7 sem 'monitorado' válido para chassi=${chassi}`,
       );
@@ -155,8 +189,8 @@ export class HistoricoM7Service {
 
     return {
       veiculo: {
-        codigo: monitorado,
-        placa: ultimaPosicao.identificador ?? '',
+        codigo: valor.monitorado,
+        placa: valor.identificador,
         chassi,
       },
       cliente: { codigo: 0 },
